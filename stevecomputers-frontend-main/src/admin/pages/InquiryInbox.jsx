@@ -16,6 +16,8 @@ const InquiryInbox = () => {
   const [reply, setReply] = useState("");
   const [products, setProducts] = useState([]);
   const [productSearch, setProductSearch] = useState("");
+  const [availability, setAvailability] = useState(null);
+  const [updatingAvailability, setUpdatingAvailability] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const user = JSON.parse(localStorage.getItem("user"));
@@ -55,6 +57,25 @@ const InquiryInbox = () => {
       .catch((error) => toast.error(error.message));
   }, []);
 
+  useEffect(() => {
+    if (!isAgent) return undefined;
+    let active = true;
+    const loadAvailability = async () => {
+      try {
+        const response = await fetch(apiUrl("/api/agents/me"), {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Unable to load availability");
+        if (active) setAvailability(data);
+      } catch (error) {
+        if (active) toast.error(error.message);
+      }
+    };
+    Promise.resolve().then(loadAvailability);
+    return () => { active = false; };
+  }, [isAgent, token]);
+
   const selected = inquiries.find((inquiry) => inquiry._id === selectedId);
   const matchingProducts = products
     .filter((product) => product.name?.toLowerCase().includes(productSearch.trim().toLowerCase()))
@@ -85,6 +106,29 @@ const InquiryInbox = () => {
     }
   };
 
+  const toggleAvailability = async () => {
+    if (!availability?.isActive) return;
+    setUpdatingAvailability(true);
+    try {
+      const response = await fetch(apiUrl("/api/agents/me/availability"), {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ isOnline: !availability.isOnline })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to update availability");
+      setAvailability(data);
+      toast.success(data.isOnline ? "You are now online" : "You are marked away");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex h-[calc(100vh-3rem)] max-w-7xl flex-col">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -94,6 +138,15 @@ const InquiryInbox = () => {
           <p className="mt-1 text-sm text-slate-500">{isAgent ? "Enquiries routed to you while you were online." : "Incoming customer questions routed to the team."}</p>
         </div>
         <div className="flex gap-2">
+          {isAgent && availability && (
+            <button
+              onClick={toggleAvailability}
+              disabled={updatingAvailability || !availability.isActive}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${availability.isOnline ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200" : "bg-slate-200 text-slate-700 hover:bg-slate-300"}`}
+            >
+              {updatingAvailability ? "Updating…" : !availability.isActive ? "Profile inactive" : availability.isOnline ? "Mark yourself away" : "Go online"}
+            </button>
+          )}
           {isAgent && <button onClick={() => { localStorage.removeItem("user"); localStorage.removeItem("token"); navigate("/login"); }} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Sign out</button>}
           {isAgent && <a href="/" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Storefront</a>}
           <button onClick={fetchInquiries} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Refresh inbox</button>

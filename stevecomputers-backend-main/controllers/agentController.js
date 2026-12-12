@@ -30,6 +30,43 @@ exports.getAgents = async (req, res) => {
   }
 };
 
+exports.getMyAvailability = async (req, res) => {
+  try {
+    if (req.user.role !== "agent") {
+      return res.status(403).json({ message: "Agent access only" });
+    }
+
+    const agent = await Agent.findOne({ user: req.user._id }).select("name isActive isOnline");
+    if (!agent) return res.status(404).json({ message: "No agent profile is linked to this account" });
+    res.json(agent);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+exports.updateMyAvailability = async (req, res) => {
+  try {
+    if (req.user.role !== "agent") {
+      return res.status(403).json({ message: "Agent access only" });
+    }
+    if (typeof req.body.isOnline !== "boolean") {
+      return res.status(400).json({ message: "isOnline must be true or false" });
+    }
+
+    const agent = await Agent.findOne({ user: req.user._id });
+    if (!agent) return res.status(404).json({ message: "No agent profile is linked to this account" });
+    if (!agent.isActive && req.body.isOnline) {
+      return res.status(403).json({ message: "Ask a superadmin to reactivate your agent profile" });
+    }
+
+    agent.isOnline = req.body.isOnline;
+    await agent.save();
+    res.json({ name: agent.name, isActive: agent.isActive, isOnline: agent.isOnline });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 const saveAgentLogin = async (agent, input) => {
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const password = typeof input.password === "string" ? input.password : "";
@@ -87,7 +124,14 @@ exports.createAgent = async (req, res) => {
     const { name, phone = "", title = "Customer support", isHot = false, isActive = true, isOnline = true } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ message: "Agent name is required" });
 
-    const agent = new Agent({ name, phone, title, isHot, isActive, isOnline });
+    const agent = new Agent({
+      name,
+      phone,
+      title,
+      isHot,
+      isActive,
+      isOnline: Boolean(isActive && isOnline)
+    });
     await saveAgentLogin(agent, req.body);
     await agent.save();
     res.status(201).json(agent);
@@ -109,7 +153,10 @@ exports.updateAgent = async (req, res) => {
     if (phone !== undefined) agent.phone = phone.trim();
     if (title !== undefined) agent.title = title.trim();
     if (isHot !== undefined) agent.isHot = Boolean(isHot);
-    if (isActive !== undefined) agent.isActive = Boolean(isActive);
+    if (isActive !== undefined) {
+      agent.isActive = Boolean(isActive);
+      if (!agent.isActive) agent.isOnline = false;
+    }
     if (isOnline !== undefined) agent.isOnline = Boolean(isOnline);
 
     await saveAgentLogin(agent, req.body);
