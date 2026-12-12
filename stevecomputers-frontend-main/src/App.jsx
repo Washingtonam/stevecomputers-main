@@ -4,6 +4,7 @@ import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AdminRoute from "./components/AdminRoute";
+import AgentRoute from "./components/AgentRoute";
 import WhatsAppButton from "./components/WhatsAppButton";
 
 import Home from "./pages/Home";
@@ -38,16 +39,19 @@ import AdminLayout from "./admin/components/AdminLayout";
 import OrderDetails from "./admin/pages/OrderDetails";
 import Delivery from "./admin/pages/Delivery";
 import Users from "./admin/pages/Users";
+import Agents from "./admin/pages/Agents";
+import InquiryInbox from "./admin/pages/InquiryInbox";
 
 function App() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith("/admin");
+  const isStaffRoute = isAdminRoute || location.pathname.startsWith("/agent");
 
   return (
     <>
       <Toaster position="top-right" />
 
-      {!isAdminRoute && <Navbar />}
+      {!isStaffRoute && <Navbar />}
 
       <Routes>
         {/* ================= PUBLIC ================= */}
@@ -68,6 +72,14 @@ function App() {
         <Route path="/services/cctv" element={<CCTV />} />
         <Route path="/services/repairs" element={<Repairs />} />
         <Route path="/services/training" element={<Training />} />
+        <Route
+          path="/agent/inbox"
+          element={
+            <AgentRoute>
+              <InquiryInbox />
+            </AgentRoute>
+          }
+        />
 
 
         {/* ================= ADMIN ================= */}
@@ -86,6 +98,8 @@ function App() {
           <Route path="products/:id/edit" element={<EditProduct />} />
           <Route path="delivery" element={<Delivery />} /> {/* 🔥 NEW */}
           <Route path="users" element={<Users />} />
+          <Route path="agents" element={<Agents />} />
+          <Route path="inquiries" element={<InquiryInbox />} />
 
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:id" element={<OrderDetails />} />
@@ -93,8 +107,8 @@ function App() {
       </Routes>
 
 
-      {!isAdminRoute && <Footer />}
-      {!isAdminRoute && <WhatsAppButton />}
+      {!isStaffRoute && <Footer />}
+      {!isStaffRoute && <WhatsAppButton />}
     </>
   );
 }

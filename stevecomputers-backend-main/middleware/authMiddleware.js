@@ -33,3 +33,19 @@ exports.admin = (req, res, next) => {
     res.status(403).json({ message: "Admin access only" });
   }
 };
+
+exports.superadmin = (req, res, next) => {
+  if (req.user && req.user.role === "superadmin") {
+    next();
+  } else {
+    res.status(403).json({ message: "Superadmin access only" });
+  }
+};
+
+exports.teamMember = (req, res, next) => {
+  if (req.user && ["admin", "superadmin", "agent"].includes(req.user.role)) {
+    next();
+  } else {
+    res.status(403).json({ message: "Team access only" });
+  }
+};

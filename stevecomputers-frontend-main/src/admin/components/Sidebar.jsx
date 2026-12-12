@@ -10,16 +10,20 @@ const Sidebar = () => {
     { name: "Dashboard", path: "/admin", icon: "🏠" },
     { name: "Products", path: "/admin/products", icon: "📦" },
     { name: "Orders", path: "/admin/orders", icon: "🧾" },
-    { name: "Delivery", path: "/admin/delivery", icon: "🚚" }
+    { name: "Delivery", path: "/admin/delivery", icon: "🚚" },
+    { name: "Team Inbox", path: "/admin/inquiries", icon: "💬" }
   ];
 
-  // 🔥 ADD USERS MENU (ONLY FOR ADMIN / SUPERADMIN)
   if (user?.role === "admin" || user?.role === "superadmin") {
     menu.push({
       name: "Users",
       path: "/admin/users",
       icon: "👥"
     });
+  }
+
+  if (user?.role === "superadmin") {
+    menu.push({ name: "Agent Management", path: "/admin/agents", icon: "⚡" });
   }
 
   const handleLogout = () => {

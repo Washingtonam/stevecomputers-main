@@ -54,7 +54,7 @@ exports.changePassword = async (req, res) => {
 
 // ================= GET ALL USERS (ADMIN) =================
 exports.getUsers = async (req, res) => {
-  const users = await User.find().select("-password");
+  const users = await User.find({ role: { $ne: "agent" } }).select("-password");
   res.json(users);
 };
 
@@ -67,10 +67,17 @@ exports.updateUserRole = async (req, res) => {
     }
 
     const { role } = req.body;
+    if (!["user", "admin", "superadmin"].includes(role)) {
+      return res.status(400).json({ message: "Invalid user role" });
+    }
     const userToUpdate = await User.findById(req.params.id);
 
     if (!userToUpdate) {
       return res.status(404).json({ message: "User not found" });
+    }
+
+    if (userToUpdate.role === "agent") {
+      return res.status(400).json({ message: "Manage agent accounts from Agent Management" });
     }
 
     // ❌ PREVENT CHANGING YOURSELF

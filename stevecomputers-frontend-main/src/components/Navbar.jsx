@@ -193,6 +193,12 @@ const Navbar = () => {
                   </Link>
                 )}
 
+                {user.role === "agent" && (
+                  <Link to="/agent/inbox" className="block px-4 py-2 font-semibold hover:bg-gray-100">
+                    Team Inbox
+                  </Link>
+                )}
+
                 <button
                   onClick={handleLogout}
                   className="w-full text-left px-4 py-2 hover:bg-gray-100 text-red-600"

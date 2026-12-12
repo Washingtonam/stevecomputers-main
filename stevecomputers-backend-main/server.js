@@ -12,6 +12,8 @@ const webhookRoutes = require("./routes/webhookRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
 const deliveryRoutes = require("./routes/deliveryRoutes");
 const userRoutes = require("./routes/userRoutes");
+const agentRoutes = require("./routes/agentRoutes");
+const inquiryRoutes = require("./routes/inquiryRoutes");
 
 
 
@@ -42,6 +44,8 @@ app.use("/api/webhook", webhookRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/delivery", deliveryRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/agents", agentRoutes);
+app.use("/api/inquiries", inquiryRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");

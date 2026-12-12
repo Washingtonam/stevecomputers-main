@@ -44,7 +44,7 @@ const Login = () => {
 
         toast.success("Login successful");
 
-        navigate("/");
+        navigate(data.user.role === "agent" ? "/agent/inbox" : "/");
       } else {
         toast.error(data.message);
       }

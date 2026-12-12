@@ -9,7 +9,7 @@ const AdminRoute = ({ children }) => {
   }
 
   // Not admin
-  if (user.role !== "admin") {
+  if (user.role !== "admin" && user.role !== "superadmin") {
     return <Navigate to="/" />;
   }
 
