@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { apiUrl } from "../lib/api";
 import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
+import useAgentRoster from "../hooks/useAgentRoster";
 
 const whatsappNumber = (phone) => {
   const digits = phone.replace(/\D/g, "");
@@ -17,20 +18,10 @@ const callNumber = (phone) => {
 };
 
 const Contact = () => {
-  const [agents, setAgents] = useState([]);
+  const agents = useAgentRoster();
   const [form, setForm] = useState({ name: "", email: "", phone: "", type: "message", message: "" });
   const [sending, setSending] = useState(false);
   const [inquiryAccess, setInquiryAccess] = useState(getInquiryAccess);
-
-  useEffect(() => {
-    fetch(apiUrl("/api/agents/public"))
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load team contacts");
-        return response.json();
-      })
-      .then(setAgents)
-      .catch((error) => console.error(error));
-  }, []);
 
   const submitInquiry = async (event) => {
     event.preventDefault();

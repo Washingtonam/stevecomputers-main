@@ -5,6 +5,7 @@ import { formatNaira } from "../lib/currency";
 import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
+import useAgentRoster from "../hooks/useAgentRoster";
 
 const whatsappNumber = (phone) => {
   const digits = phone.replace(/\D/g, "");
@@ -20,7 +21,7 @@ const callNumber = (phone) => {
 
 const Home = () => {
   const [products, setProducts] = useState([]);
-  const [agents, setAgents] = useState([]);
+  const agents = useAgentRoster();
   const [loading, setLoading] = useState(true);
   const [sendingInquiry, setSendingInquiry] = useState(false);
   const [inquiryAccess, setInquiryAccess] = useState(getInquiryAccess);
@@ -50,16 +51,6 @@ const Home = () => {
   useEffect(() => {
     Promise.resolve().then(fetchProducts);
   }, [fetchProducts]);
-
-  useEffect(() => {
-    fetch(apiUrl("/api/agents/public"))
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load online agents");
-        return response.json();
-      })
-      .then(setAgents)
-      .catch((error) => console.error(error));
-  }, []);
 
   const submitInquiry = async (event) => {
     event.preventDefault();
