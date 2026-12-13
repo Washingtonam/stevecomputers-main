@@ -15,10 +15,12 @@ import {
   saveSalesSession
 } from "../lib/salesChat";
 
-const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
+const GuidedSalesChat = ({ open, initialProduct, newSession = false, onClose }) => {
   const agents = availableAgentsFirst(useAgentRoster());
   const { settings, loading: settingsLoading } = useStoreSettings();
-  const [session, setSession] = useState(() => readSalesSession(initialProduct || ""));
+  const [session, setSession] = useState(() => newSession
+    ? createSalesSession(initialProduct || "")
+    : readSalesSession(initialProduct || ""));
   const [products, setProducts] = useState([]);
   const currentQuestion = salesQuestions[Math.min(session.step, salesQuestions.length - 1)];
   const currentInput = currentQuestion ? session.answers[currentQuestion.key] : "";
@@ -80,7 +82,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
 
   const continueChat = (event) => {
     event.preventDefault();
-    if (!currentQuestion || !session.answers[currentQuestion.key].trim()) return;
+    if (!currentQuestion || (!currentQuestion.optional && !session.answers[currentQuestion.key].trim())) return;
     setSession((current) => ({ ...current, step: current.step + 1 }));
   };
 
@@ -137,7 +139,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
         {!session.started ? (
           <div className="p-6 sm:p-8">
             <div className="rounded-2xl bg-slate-50 p-5 text-sm leading-6 text-slate-600">
-              Hi! I’ll ask a few quick questions and prepare a message with your requirements. Your request stays available in this tab if you switch agents or return to the chat.
+              I’ll help you narrow down the right product or service, then prepare a useful summary for an online agent. No phone number needed before we connect you on WhatsApp.
             </div>
             <button type="button" onClick={start} className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700">Start chat</button>
           </div>
@@ -148,13 +150,13 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
               {salesQuestions.slice(0, session.step).map((question) => (
                 <div key={question.key} className="space-y-2">
                   <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">{question.prompt}</p>
-                  <p className="ml-auto max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-emerald-700 p-3 text-sm text-white">{session.answers[question.key]}</p>
+                  <p className="ml-auto max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-emerald-700 p-3 text-sm text-white">{session.answers[question.key] || (question.optional ? "Skipped" : "")}</p>
                 </div>
               ))}
               {session.step < salesQuestions.length ? (
                 <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">{salesQuestions[session.step].prompt}</p>
               ) : (
-                <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">Thanks, {session.answers.customerName}. Your summary is ready. Choose an available agent to continue on WhatsApp.</p>
+                <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">Thanks{session.answers.customerName ? `, ${session.answers.customerName}` : ""}. Your request is ready. Choose an online agent to send it on WhatsApp; hot agents appear first.</p>
               )}
             </div>
 
@@ -166,7 +168,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
                     <textarea
                       id={`sales-answer-${currentQuestion.key}`}
                       autoFocus
-                      required
+                      required={!currentQuestion.optional}
                       name={currentQuestion.key}
                       value={currentInput}
                       onChange={updateAnswer}
@@ -178,7 +180,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
                     <input
                       id={`sales-answer-${currentQuestion.key}`}
                       autoFocus
-                      required
+                      required={!currentQuestion.optional}
                       min={currentQuestion.type === "number" ? "1" : undefined}
                       type={currentQuestion.type || "text"}
                       name={currentQuestion.key}
@@ -190,6 +192,10 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
                   )}
                   <button type="submit" className="rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800">Next</button>
                 </div>
+
+                {currentQuestion.optional && (
+                  <button type="button" onClick={() => setSession((current) => ({ ...current, step: current.step + 1 }))} className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-700">Skip this question</button>
+                )}
 
                 {canSuggest && (
                   <div className="mt-3 space-y-3">
@@ -253,7 +259,6 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
                 ) : (
                   <p role="alert" className="mt-3 text-sm text-rose-700">{settingsLoading ? "Loading store contact…" : "The store WhatsApp number is unavailable. Please try again later."}</p>
                 )}
-                <button type="button" onClick={() => setSession((current) => ({ ...current, step: salesQuestions.length - 1 }))} className="mt-3 w-full rounded-xl px-4 py-2 text-sm font-medium text-slate-500 hover:bg-slate-50">Review my phone number</button>
                 <button type="button" onClick={() => setSession(createSalesSession())} className="mt-1 w-full rounded-xl px-4 py-2 text-sm font-medium text-slate-500 hover:bg-slate-50">Start a new request</button>
               </div>
             )}

@@ -2,22 +2,11 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import { toWhatsAppDigits } from "../lib/salesChat";
 import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
 import useAgentRoster from "../hooks/useAgentRoster";
-
-const whatsappNumber = (phone) => {
-  const digits = phone.replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.startsWith("0") ? `234${digits.slice(1)}` : digits;
-};
-
-const callNumber = (phone) => {
-  const digits = phone.replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
-};
 
 const Home = () => {
   const [products, setProducts] = useState([]);
@@ -154,10 +143,10 @@ const Home = () => {
               <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-300">Talk to the team</p><h2 className="mt-1 text-xl font-bold">Your hot agents</h2></div>
               <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">★ Top picks</span>
             </div>
+            <p className="mb-4 text-xs leading-5 text-slate-400">Message starts with a quick sales chat, then you can choose an online agent. Or open WhatsApp to call an agent directly.</p>
             <div className="space-y-3">
               {agents.filter((agent) => agent.isHot).slice(0, 2).map((agent) => {
-                const waPhone = whatsappNumber(agent.phone || "");
-                const phone = callNumber(agent.phone || "");
+                const waPhone = toWhatsAppDigits(agent.phone || "");
                 return (
                   <article key={agent._id} className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -166,14 +155,14 @@ const Home = () => {
                         {agent.isOnline ? "● Online now" : "Away"}
                       </span>
                     </div>
-                    {waPhone ? (
-                      <div className="mt-4 grid grid-cols-2 gap-2">
-                        <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-500 px-3 py-2.5 text-center text-xs font-bold text-white transition hover:bg-emerald-400">Message on WhatsApp Now</a>
-                        <a href={`tel:${phone}`} className="rounded-lg border border-white/20 px-3 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-white/10">Call Now</a>
-                      </div>
-                    ) : (
-                      <a href="#inquiry" className="mt-4 block rounded-lg border border-white/20 px-3 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-white/10">Send an enquiry to the team</a>
-                    )}
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <Link to="/?salesChat=1&newSession=1" className="rounded-lg bg-emerald-500 px-3 py-2.5 text-center text-xs font-bold text-white transition hover:bg-emerald-400">Message an agent</Link>
+                      {waPhone ? (
+                        <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-white/20 px-3 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-white/10">Call on WhatsApp</a>
+                      ) : (
+                        <span className="rounded-lg border border-white/10 px-3 py-2.5 text-center text-xs font-semibold text-slate-500">Call unavailable</span>
+                      )}
+                    </div>
                   </article>
                 );
               })}

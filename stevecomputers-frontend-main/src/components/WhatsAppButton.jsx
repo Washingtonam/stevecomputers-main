@@ -15,6 +15,7 @@ const WhatsAppButton = () => {
   const params = new URLSearchParams(location.search);
   const initialProduct = params.get("salesChat") === "1" ? params.get("product") || "" : "";
   const isChatRequested = params.get("salesChat") === "1";
+  const startsNewSession = params.get("newSession") === "1";
   const isChatOpen = chatOpen || isChatRequested;
 
   useEffect(() => {
@@ -40,6 +41,7 @@ const WhatsAppButton = () => {
     if (isChatRequested) {
       params.delete("salesChat");
       params.delete("product");
+      params.delete("newSession");
       const search = params.toString();
       navigate(`${location.pathname}${search ? `?${search}` : ""}`, { replace: true });
     }
@@ -61,7 +63,7 @@ const WhatsAppButton = () => {
         </button>
       )}
 
-      <GuidedSalesChat key={`${location.search}-${chatSession}`} open={isChatOpen} initialProduct={initialProduct} onClose={closeChat} />
+      <GuidedSalesChat key={`${location.search}-${chatSession}`} open={isChatOpen} initialProduct={initialProduct} newSession={startsNewSession} onClose={closeChat} />
     </>
   );
 };

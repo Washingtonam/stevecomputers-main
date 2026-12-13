@@ -1,10 +1,9 @@
 export const salesQuestions = [
   { key: "product", prompt: "Which product or service are you interested in?", placeholder: "Laptop, toner, POS setup, repair…" },
-  { key: "quantity", prompt: "How many would you like?", placeholder: "Quantity", type: "number" },
-  { key: "needs", prompt: "What would you like to know or use it for?", placeholder: "Tell us what matters to you" },
-  { key: "location", prompt: "Where should we deliver or provide the service?", placeholder: "City and state" },
-  { key: "customerName", prompt: "What name should the agent use?", placeholder: "Your name" },
-  { key: "customerPhone", prompt: "What phone number can the agent reach you on?", placeholder: "Your phone number", type: "tel" }
+  { key: "needs", prompt: "What are you trying to achieve? Share the main use and budget for a product, or the device, issue, and urgency for a service.", placeholder: "Your goal, budget, or issue" },
+  { key: "quantity", prompt: "How many items should we include? It defaults to one.", placeholder: "Quantity", type: "number", optional: true },
+  { key: "location", prompt: "Which area should we deliver to or provide the service in?", placeholder: "City or area (optional)", optional: true },
+  { key: "customerName", prompt: "What name should the agent use?", placeholder: "Name (optional)", optional: true }
 ];
 
 export const SALES_SESSION_STORAGE_KEY = "steve-computers-sales-session";
@@ -275,7 +274,7 @@ export const buildSalesMessage = (answers, agentName, session = {}) => {
     `What I need: ${answers.needs}`,
     `Delivery/service area: ${answers.location}`,
     `Name: ${answers.customerName}`,
-    `Phone: ${answers.customerPhone}`,
+    ...(answers.customerPhone ? [`Phone: ${answers.customerPhone}`] : []),
     `Active agent: ${session.activeAgent || agentName || "not selected"}`,
     `Customer interest: ${session.detectedTopic || answers.product || "general enquiry"}`,
     `Drafted or selected prompt: ${session.selectedPrompt || session.autofillDraft || "Customer request above"}`,

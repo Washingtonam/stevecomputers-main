@@ -109,7 +109,7 @@ const Agents = () => {
     <div className="mx-auto max-w-6xl">
       <header className="mb-7 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Super Admin</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Team Administration</p>
           <h1 className="mt-1 text-3xl font-bold text-slate-950">Agent management</h1>
           <p className="mt-2 text-sm text-slate-500">Manage the roster, availability, hot agents, and staff inbox access.</p>
         </div>

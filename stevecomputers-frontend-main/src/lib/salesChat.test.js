@@ -35,6 +35,19 @@ test("formats a sales summary and encodes it in a WhatsApp link", () => {
   assert.equal(buildWhatsAppUrl("", message), "");
 });
 
+test("keeps the handoff summary focused when no contact phone is needed", () => {
+  const message = buildSalesMessage({
+    product: "Laptop",
+    quantity: "1",
+    needs: "For school",
+    location: "",
+    customerName: ""
+  }, "Madam Steve");
+
+  assert.doesNotMatch(message, /Phone:/);
+  assert.match(message, /What I need: For school/);
+});
+
 test("suggests topic-specific prompts and labels supplied prices as examples", () => {
   const suggestions = getSalesSuggestions("Do you have HP 106A toner?");
 
