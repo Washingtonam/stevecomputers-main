@@ -10,6 +10,7 @@ const Sidebar = () => {
     { name: "Dashboard", path: "/admin", icon: "🏠" },
     { name: "Products", path: "/admin/products", icon: "📦" },
     { name: "Orders", path: "/admin/orders", icon: "🧾" },
+    { name: "Invoices", path: "/admin/invoices", icon: "📄" },
     { name: "Delivery", path: "/admin/delivery", icon: "🚚" },
     { name: "Team Inbox", path: "/admin/inquiries", icon: "💬" }
   ];

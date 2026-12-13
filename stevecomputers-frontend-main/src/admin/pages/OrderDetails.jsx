@@ -3,10 +3,12 @@ import { useParams } from "react-router-dom";
 
 import { apiUrl } from "../../lib/api";
 import OrderInvoice from "../../components/OrderInvoice";
+import useStoreSettings from "../../hooks/useStoreSettings";
 
 const OrderDetails = () => {
   const { id } = useParams();
   const token = localStorage.getItem("token");
+  const { settings } = useStoreSettings();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -95,6 +97,7 @@ const OrderDetails = () => {
         order={order}
         recipientPhone={order.phone || order.user?.phone}
         recipientEmail={order.user?.email || order.email}
+        showJpgDownload={settings.enableOrderInvoiceJpg !== false}
       />
 
       <section className="invoice-no-print mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 shadow">

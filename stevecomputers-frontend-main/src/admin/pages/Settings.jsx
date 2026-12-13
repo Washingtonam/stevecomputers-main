@@ -4,6 +4,7 @@ import { apiUrl } from "../../lib/api";
 
 const Settings = () => {
   const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [enableOrderInvoiceJpg, setEnableOrderInvoiceJpg] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const token = localStorage.getItem("token");
@@ -14,7 +15,10 @@ const Settings = () => {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Unable to load store settings");
-        if (active) setWhatsappPhone(data.whatsappPhone || "");
+        if (active) {
+          setWhatsappPhone(data.whatsappPhone || "");
+          setEnableOrderInvoiceJpg(data.enableOrderInvoiceJpg !== false);
+        }
       })
       .catch((error) => toast.error(error.message))
       .finally(() => {
@@ -33,12 +37,13 @@ const Settings = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ whatsappPhone })
+        body: JSON.stringify({ whatsappPhone, enableOrderInvoiceJpg })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to save settings");
       setWhatsappPhone(data.whatsappPhone);
-      toast.success("Store contact settings saved");
+      setEnableOrderInvoiceJpg(data.enableOrderInvoiceJpg !== false);
+      toast.success("Store settings saved");
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -51,7 +56,7 @@ const Settings = () => {
       <header className="mb-7">
         <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Super Admin</p>
         <h1 className="mt-1 text-3xl font-bold text-slate-950">Store settings</h1>
-        <p className="mt-2 text-sm text-slate-500">Manage the WhatsApp number customers use to contact your team.</p>
+        <p className="mt-2 text-sm text-slate-500">Manage the team WhatsApp contact and invoice export options.</p>
       </header>
 
       <section className="max-w-2xl rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
@@ -77,6 +82,19 @@ const Settings = () => {
             className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-50"
           />
           <p className="mt-2 text-xs text-slate-500">The number is normalized before it is used in WhatsApp links.</p>
+          <label className="mt-6 flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+            <input
+              type="checkbox"
+              checked={enableOrderInvoiceJpg}
+              disabled={loading || saving}
+              onChange={(event) => setEnableOrderInvoiceJpg(event.target.checked)}
+              className="mt-1 h-4 w-4 accent-emerald-700"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800">Show JPG download on order invoices</span>
+              <span className="mt-1 block text-xs leading-5 text-slate-500">Only super admins can change this. This setting affects order invoice pages; PDF download remains available.</span>
+            </span>
+          </label>
           <button type="submit" disabled={loading || saving} className="mt-5 rounded-xl bg-slate-950 px-5 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
             {loading ? "Loading…" : saving ? "Saving…" : "Save settings"}
           </button>

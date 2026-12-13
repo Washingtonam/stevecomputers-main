@@ -15,6 +15,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
   const agents = availableAgentsFirst(useAgentRoster());
   const { settings, loading: settingsLoading } = useStoreSettings();
   const [messages, setMessages] = useState(() => [createWelcomeMessage(initialProduct)]);
+  const [items, setItems] = useState([]);
   const [draft, setDraft] = useState(initialProduct ? `I'm interested in ${initialProduct}. ` : "");
   const [handoffMessage, setHandoffMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -43,7 +44,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
       const response = await fetch(apiUrl("/api/sales-chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages.slice(-20) })
+        body: JSON.stringify({ messages: nextMessages.slice(-20), items })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to reach the sales assistant.");
@@ -53,6 +54,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
 
       setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
       setHandoffMessage(typeof data.handoff === "string" ? data.handoff : "");
+      setItems(Array.isArray(data.items) ? data.items : []);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -158,7 +160,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
               {sending ? "Sending…" : "Send"}
             </button>
           </div>
-          <p className="mt-2 text-right text-xs text-slate-400">Product prices and stock are checked against the current catalog.</p>
+          <p className="mt-2 text-right text-xs text-slate-400">Short answers. Current prices from the catalog.</p>
         </form>
       </section>
     </div>

@@ -42,6 +42,7 @@ import Users from "./admin/pages/Users";
 import Agents from "./admin/pages/Agents";
 import InquiryInbox from "./admin/pages/InquiryInbox";
 import Settings from "./admin/pages/Settings";
+import Invoices from "./admin/pages/Invoices";
 
 function App() {
   const location = useLocation();
@@ -81,6 +82,14 @@ function App() {
             </AgentRoute>
           }
         />
+        <Route
+          path="/agent/invoices"
+          element={
+            <AgentRoute>
+              <Invoices />
+            </AgentRoute>
+          }
+        />
 
 
         {/* ================= ADMIN ================= */}
@@ -105,6 +114,7 @@ function App() {
 
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:id" element={<OrderDetails />} />
+          <Route path="invoices" element={<Invoices />} />
         </Route>
       </Routes>
 

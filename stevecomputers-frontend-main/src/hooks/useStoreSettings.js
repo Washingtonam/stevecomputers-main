@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiUrl } from "../lib/api";
 
 const useStoreSettings = () => {
-  const [settings, setSettings] = useState({ whatsappPhone: "" });
+  const [settings, setSettings] = useState({ whatsappPhone: "", enableOrderInvoiceJpg: true });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 

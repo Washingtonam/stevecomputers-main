@@ -1,12 +1,11 @@
-# Sales assistant setup
+# Sales assistant
 
-The public sales chat uses the OpenAI API from the backend. Configure `OPENAI_API_KEY` in the backend deployment environment; optionally set `OPENAI_MODEL` to a supported chat-completions model. Do not put either setting in frontend configuration or commit API keys.
+The storefront chat runs on in-house conversation logic and the existing MongoDB catalog. It does not call an AI provider and needs no OpenAI/Gemini key, paid AI subscription, or extra package.
 
-The assistant provides four backend tools:
+- Product searches read current names, prices, and stock from the `Product` collection. Broad requests such as “cartridge” return matching catalog choices and ask which model the customer means.
+- Follow-up turns keep selected product IDs and quantities in the browser chat state. The backend reloads those records before quoting or preparing a handoff, so client-supplied prices are never trusted.
+- Quantity changes and bundles are recalculated from current catalog prices. No combo discount is assumed.
+- POS, CCTV, repairs, and training replies use the published service details in `salesAssistantCatalog.js`; services without a published price remain quote-only.
+- A WhatsApp summary is prepared only when the customer asks to buy, book, or speak with the team (or confirms the chat’s handoff question). The customer chooses a contact and sends it themselves.
 
-- `search_products` reads names, prices, and stock from the live product collection.
-- `get_service_info` returns published service details and scoping questions. Its POS package details mirror the current storefront page; update this catalog when those published details change. Services without a published price are explicitly quote-only.
-- `calculate_bundle` calculates line totals and stock availability from live catalog records; it does not invent or apply discounts.
-- `prepare_handoff` builds a WhatsApp-ready summary with verified product details and recent chat context. The customer must choose a contact and send the message themselves.
-
-Chat messages are sent to OpenAI to generate replies. Configure the provider account and its data-handling settings accordingly. If the key is missing or the provider is unavailable, the endpoint returns an error and the widget directs the customer to the team instead.
+Keep the service catalog aligned with published storefront information. If the chat cannot match a product safely, it asks for the model or suggests a team check rather than guessing.

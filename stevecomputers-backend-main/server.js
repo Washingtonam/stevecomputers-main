@@ -16,6 +16,7 @@ const agentRoutes = require("./routes/agentRoutes");
 const inquiryRoutes = require("./routes/inquiryRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 const salesChatRoutes = require("./routes/salesChatRoutes");
+const invoiceRoutes = require("./routes/invoiceRoutes");
 
 
 
@@ -50,6 +51,7 @@ app.use("/api/agents", agentRoutes);
 app.use("/api/inquiries", inquiryRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/sales-chat", salesChatRoutes);
+app.use("/api/invoices", invoiceRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiUrl } from "../../lib/api";
 import { formatNaira } from "../../lib/currency";
@@ -148,6 +148,7 @@ const InquiryInbox = () => {
             </button>
           )}
           {isAgent && <button onClick={() => { localStorage.removeItem("user"); localStorage.removeItem("token"); navigate("/login"); }} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Sign out</button>}
+          {isAgent && <Link to="/agent/invoices" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Invoices</Link>}
           {isAgent && <a href="/" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Storefront</a>}
           <button onClick={fetchInquiries} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Refresh inbox</button>
         </div>

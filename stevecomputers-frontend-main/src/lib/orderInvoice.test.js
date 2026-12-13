@@ -13,15 +13,21 @@ test("builds an invoice summary for WhatsApp and email", () => {
     totalAmount: 505000,
     paymentMethod: "online",
     status: "confirmed",
+    companyAccount: {
+      bankName: "Example Bank",
+      accountName: "Steve Warehouse",
+      accountNumber: "0123456789"
+    },
     deliveryMethod: "delivery",
     address: "Market Road",
     city: "Benin City",
     state: "Edo"
   });
 
-  assert.match(message, /Order: SCW-42/);
+  assert.match(message, /Invoice: SCW-42/);
   assert.match(message, /Laptop × 2: ₦500,000/);
   assert.match(message, /Delivery fee: ₦5,000/);
+  assert.match(message, /Company bank account:\nBank: Example Bank\nAccount name: Steve Warehouse\nAccount number: 0123456789/);
   assert.match(message, /Total: ₦505,000/);
   assert.match(message, /ada@example\.com/);
 });
