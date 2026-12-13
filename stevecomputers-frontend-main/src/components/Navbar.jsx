@@ -174,38 +174,40 @@ const Navbar = () => {
             </button>
 
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 bg-white border shadow-lg rounded w-44 z-50 animate-fadeIn">
+              <div className="absolute right-0 top-full w-44 pt-2 z-50">
+                <div className="bg-white border shadow-lg rounded animate-fadeIn">
 
-                <Link to="/orders" className="block px-4 py-2 hover:bg-gray-100">
-                  My Orders
-                </Link>
+                  <Link to="/orders" className="block px-4 py-2 hover:bg-gray-100">
+                    My Orders
+                  </Link>
 
-                <Link to="/profile" className="block px-4 py-2 hover:bg-gray-100">
-                  Profile
-                </Link>
+                  <Link to="/profile" className="block px-4 py-2 hover:bg-gray-100">
+                    Profile
+                  </Link>
 
-                {(user.role === "admin" || user.role === "superadmin") && (
-                  <Link
-                    to="/admin"
-                    className="block px-4 py-2 hover:bg-gray-100 font-semibold"
+                  {(user.role === "admin" || user.role === "superadmin") && (
+                    <Link
+                      to="/admin"
+                      className="block px-4 py-2 hover:bg-gray-100 font-semibold"
+                    >
+                      Admin Dashboard
+                    </Link>
+                  )}
+
+                  {user.role === "agent" && (
+                    <Link to="/agent/inbox" className="block px-4 py-2 font-semibold hover:bg-gray-100">
+                      Team Inbox
+                    </Link>
+                  )}
+
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2 hover:bg-gray-100 text-red-600"
                   >
-                    Admin Dashboard
-                  </Link>
-                )}
+                    Logout
+                  </button>
 
-                {user.role === "agent" && (
-                  <Link to="/agent/inbox" className="block px-4 py-2 font-semibold hover:bg-gray-100">
-                    Team Inbox
-                  </Link>
-                )}
-
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left px-4 py-2 hover:bg-gray-100 text-red-600"
-                >
-                  Logout
-                </button>
-
+                </div>
               </div>
             )}
           </div>
