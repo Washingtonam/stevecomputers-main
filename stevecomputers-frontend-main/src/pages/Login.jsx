@@ -44,7 +44,12 @@ const Login = () => {
 
         toast.success("Login successful");
 
-        navigate(data.user.role === "agent" ? "/agent/inbox" : "/");
+        const destination = data.user.role === "agent"
+          ? "/agent/inbox"
+          : ["admin", "superadmin"].includes(data.user.role)
+            ? "/admin"
+            : "/";
+        navigate(destination, { replace: true });
       } else {
         toast.error(data.message);
       }

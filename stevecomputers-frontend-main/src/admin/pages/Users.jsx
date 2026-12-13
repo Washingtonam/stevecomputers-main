@@ -43,7 +43,9 @@ const Users = () => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to update user role");
-      toast.success(role === "admin" ? "User is now an admin" : "Admin role removed");
+      toast.success(role === "admin"
+        ? "User is now an admin. They must sign out and back in to refresh access."
+        : "Admin role removed");
       await fetchUsers();
     } catch (error) {
       toast.error(error.message);
@@ -56,7 +58,7 @@ const Users = () => {
     <div className="p-6">
       <h1 className="mb-2 text-xl font-bold">Users</h1>
       <p className="mb-4 text-sm text-gray-600">
-        Agent login accounts appear here too. Promoting an agent login gives it admin access; roster-only agents need a login created in Agent Management first.
+        Agent login accounts appear here too. Promoting an agent login gives it admin access; they must sign out and back in to refresh their access. Roster-only agents need a login created in Agent Management first.
       </p>
 
       <div className="overflow-x-auto rounded bg-white shadow">
