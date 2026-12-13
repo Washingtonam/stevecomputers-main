@@ -3,11 +3,14 @@ import { useParams, useNavigate } from "react-router-dom";
 
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import useStoreSettings from "../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../lib/salesChat";
 
 const OrderDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
+  const { settings } = useStoreSettings();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -164,10 +167,11 @@ Status: ${order.status}
         <div className="flex flex-col md:flex-row gap-3">
 
           <a
-            href={`https://wa.me/2348129097599?text=${encodeURIComponent(message)}`}
+            href={buildWhatsAppUrl(settings.whatsappPhone, message)}
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-green-600 text-white px-4 py-2 rounded text-center"
+            aria-disabled={!settings.whatsappPhone}
+            className={`bg-green-600 text-white px-4 py-2 rounded text-center ${settings.whatsappPhone ? "" : "pointer-events-none opacity-50"}`}
           >
             Contact Support
           </a>

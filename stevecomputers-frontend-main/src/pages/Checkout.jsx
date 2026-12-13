@@ -2,20 +2,24 @@ import { useState, useEffect } from "react";
 import { useCart } from "../context/cart-context";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import useStoreSettings from "../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../lib/salesChat";
 
 const Checkout = () => {
   const { cart, clearCart } = useCart();
   const token = localStorage.getItem("token");
+  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const { settings, loading: settingsLoading } = useStoreSettings();
 
   const [deliveryMethod, setDeliveryMethod] = useState("delivery");
   const [paymentMethod, setPaymentMethod] = useState("online");
 
   const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    state: "",
-    city: ""
+    name: user?.name || "",
+    phone: user?.phone || "",
+    address: user?.address || "",
+    state: user?.state || "",
+    city: user?.city || ""
   });
 
   const [deliveryFees, setDeliveryFees] = useState([]);
@@ -79,6 +83,9 @@ const Checkout = () => {
     if (!form.name || !form.phone) {
       return alert("Name and phone are required");
     }
+    if (paymentMethod === "cod" && !settings.whatsappPhone) {
+      return alert("Store WhatsApp contact is unavailable. Please try again later.");
+    }
 
     try {
       setLoading(true);
@@ -132,8 +139,7 @@ Delivery: ${deliveryMethod}
 Address: ${form.address}, ${form.city}, ${form.state}
       `;
 
-      const phone = "2348129097599";
-      window.location.href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      window.location.href = buildWhatsAppUrl(settings.whatsappPhone, message);
 
       clearCart();
 
@@ -263,7 +269,7 @@ Address: ${form.address}, ${form.city}, ${form.state}
 
           <button
             onClick={handleCheckout}
-            disabled={loading}
+            disabled={loading || (paymentMethod === "cod" && settingsLoading)}
             className="bg-black text-white w-full py-2 mt-4 rounded"
           >
             {loading ? "Processing..." : "Place Order"}

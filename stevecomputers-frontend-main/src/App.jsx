@@ -41,6 +41,7 @@ import Delivery from "./admin/pages/Delivery";
 import Users from "./admin/pages/Users";
 import Agents from "./admin/pages/Agents";
 import InquiryInbox from "./admin/pages/InquiryInbox";
+import Settings from "./admin/pages/Settings";
 
 function App() {
   const location = useLocation();
@@ -99,6 +100,7 @@ function App() {
           <Route path="delivery" element={<Delivery />} /> {/* 🔥 NEW */}
           <Route path="users" element={<Users />} />
           <Route path="agents" element={<Agents />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="inquiries" element={<InquiryInbox />} />
 
           <Route path="orders" element={<AdminOrders />} />

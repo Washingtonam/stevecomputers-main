@@ -146,7 +146,11 @@ const Agents = () => {
                         {!agent.isActive && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">Hidden</span>}
                       </div>
                       <p className="mt-1 text-sm text-slate-500">{agent.phone || "Phone number needed"} · {agent.title}</p>
-                      <p className="mt-1 text-xs text-slate-400">{agent.hasLogin ? `Inbox login: ${agent.email}` : "No inbox login linked"}</p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {agent.hasLogin
+                          ? `Login: ${agent.email}${agent.linkedRole && agent.linkedRole !== "agent" ? ` · linked ${agent.linkedRole} account` : ""}`
+                          : "Roster only · no login linked"}
+                      </p>
                     </div>
                     <button onClick={() => editAgent(agent)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50">Edit</button>
                   </div>
@@ -169,7 +173,7 @@ const Agents = () => {
 
         <section className="h-fit rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
           <h2 className="text-lg font-bold text-slate-900">{editingId ? "Edit team member" : "Add a team member"}</h2>
-          <p className="mt-1 text-sm text-slate-500">Give each agent an optional login to access their assigned enquiries.</p>
+          <p className="mt-1 text-sm text-slate-500">Leave both login fields blank for a roster-only agent. Use a new email and password to create an agent login, or enter an existing admin/super-admin email and leave password blank to link that account without changing its role.</p>
           <form onSubmit={saveAgent} className="mt-5 space-y-4">
             <label className="block text-sm font-medium text-slate-700">Full name
               <input required name="name" value={form.name} onChange={updateField} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500" />
@@ -181,7 +185,7 @@ const Agents = () => {
               <input name="title" value={form.title} onChange={updateField} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500" />
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">Inbox login email
+              <label className="block text-sm font-medium text-slate-700">Agent login email or existing staff email
                 <input type="email" name="email" value={form.email} onChange={updateField} placeholder="Optional" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-blue-500" />
               </label>
               <label className="block text-sm font-medium text-slate-700">{editingId ? "New password" : "Inbox password"}

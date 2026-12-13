@@ -1,83 +1,67 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import GuidedSalesChat from "./GuidedSalesChat";
 
 const WhatsAppButton = () => {
   const location = useLocation();
-
-  const phone = "2348129097599";
-
-  const message = encodeURIComponent(
-    "Hello, I want to make an inquiry about your products."
-  );
-
+  const navigate = useNavigate();
   const [showPopup, setShowPopup] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSession, setChatSession] = useState(0);
 
-  // ================= PAGE CONTROL =================
-  const hideRoutes = [
-    "/cart",
-    "/checkout",
-    "/login",
-    "/register"
-  ];
-
-  const isAdmin = location.pathname.startsWith("/admin");
+  const hideRoutes = ["/cart", "/checkout", "/login", "/register"];
+  const isAdmin = location.pathname.startsWith("/admin") || location.pathname.startsWith("/agent");
   const shouldHide = hideRoutes.includes(location.pathname);
+  const params = new URLSearchParams(location.search);
+  const initialProduct = params.get("salesChat") === "1" ? params.get("product") || "" : "";
+  const isChatRequested = params.get("salesChat") === "1";
+  const isChatOpen = chatOpen || isChatRequested;
 
-  // ================= POPUP LOGIC =================
   useEffect(() => {
-    if (isAdmin || shouldHide) return;
-
+    if (isAdmin || shouldHide) return undefined;
     const alreadyShown = sessionStorage.getItem("whatsapp_popup");
+    if (alreadyShown) return undefined;
 
-    if (!alreadyShown) {
-      const timer = setTimeout(() => {
-        setShowPopup(true);
-        sessionStorage.setItem("whatsapp_popup", "true");
-      }, 10000); // 10 seconds
+    const timer = setTimeout(() => {
+      setShowPopup(true);
+      sessionStorage.setItem("whatsapp_popup", "true");
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [location.pathname, isAdmin, shouldHide]);
 
-      return () => clearTimeout(timer);
+  const startChat = () => {
+    setShowPopup(false);
+    setChatSession((current) => current + 1);
+    setChatOpen(true);
+  };
+
+  const closeChat = () => {
+    setChatOpen(false);
+    if (isChatRequested) {
+      params.delete("salesChat");
+      params.delete("product");
+      const search = params.toString();
+      navigate(`${location.pathname}${search ? `?${search}` : ""}`, { replace: true });
     }
-  }, [location.pathname]);
+  };
 
   return (
     <>
-      {/* ================= POPUP ================= */}
-      {showPopup && (
-        <div className="fixed bottom-20 right-5 bg-white shadow-xl rounded-xl p-4 w-72 border animate-fade-in z-50">
-          
-          <button
-            onClick={() => setShowPopup(false)}
-            className="absolute top-2 right-2 text-gray-400 hover:text-black"
-          >
-            ✕
-          </button>
-
-          <p className="text-sm text-gray-700 mb-3">
-            Need help or want to place an order?
-          </p>
-
-          <a
-            href={`https://wa.me/${phone}?text=${message}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block bg-green-500 hover:bg-green-600 text-white text-center py-2 rounded"
-          >
-            Chat on WhatsApp
-          </a>
+      {showPopup && !isAdmin && !shouldHide && (
+        <div className="fixed bottom-20 right-5 z-50 w-72 rounded-xl border bg-white p-4 shadow-xl">
+          <button onClick={() => setShowPopup(false)} aria-label="Dismiss chat prompt" className="absolute right-2 top-2 text-gray-400 hover:text-black">×</button>
+          <p className="mb-3 pr-4 text-sm text-gray-700">Looking for a product or ready to place an order?</p>
+          <button onClick={startChat} className="block w-full rounded bg-emerald-600 py-2 text-center text-white hover:bg-emerald-700">Chat with our sales assistant</button>
         </div>
       )}
 
-      {/* ================= FLOATING BUTTON ================= */}
       {!isAdmin && !shouldHide && (
-        <a
-          href={`https://wa.me/${phone}?text=${message}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="fixed bottom-5 right-5 bg-green-500 hover:bg-green-600 text-white px-4 py-3 rounded-full shadow-lg flex items-center gap-2 z-50"
-        >
-          💬 <span className="hidden md:inline">Chat Us</span>
-        </a>
+        <button onClick={startChat} className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-white shadow-lg hover:bg-emerald-700">
+          <span aria-hidden="true">💬</span><span className="hidden md:inline">Chat with us</span>
+        </button>
       )}
+
+      <GuidedSalesChat key={`${location.search}-${chatSession}`} open={isChatOpen} initialProduct={initialProduct} onClose={closeChat} />
     </>
   );
 };

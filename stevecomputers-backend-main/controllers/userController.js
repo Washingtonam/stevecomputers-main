@@ -8,8 +8,18 @@ exports.updateProfile = async (req, res) => {
 
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    user.name = req.body.name || user.name;
-    user.phone = req.body.phone || user.phone;
+    const fields = ["name", "phone", "address", "city", "state", "postalCode"];
+    for (const field of fields) {
+      if (req.body[field] !== undefined) {
+        if (typeof req.body[field] !== "string") {
+          return res.status(400).json({ message: `${field} must be a text value` });
+        }
+        if (field === "name" && !req.body[field].trim()) {
+          return res.status(400).json({ message: "Name cannot be empty" });
+        }
+        user[field] = req.body[field].trim();
+      }
+    }
 
     const updated = await user.save();
 
@@ -19,6 +29,10 @@ exports.updateProfile = async (req, res) => {
         name: updated.name,
         email: updated.email,
         phone: updated.phone,
+        address: updated.address,
+        city: updated.city,
+        state: updated.state,
+        postalCode: updated.postalCode,
         role: updated.role
       }
     });
@@ -32,8 +46,12 @@ exports.updateProfile = async (req, res) => {
 exports.changePassword = async (req, res) => {
   try {
     const { oldPassword, newPassword } = req.body;
+    if (typeof oldPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 8) {
+      return res.status(400).json({ message: "Enter your current password and a new password of at least 8 characters" });
+    }
 
     const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "User not found" });
 
     const isMatch = await bcrypt.compare(oldPassword, user.password);
 

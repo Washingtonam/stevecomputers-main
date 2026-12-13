@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "nodemon server.js",
-    "seed:agents": "node scripts/seedAgents.js"
+    "seed:agents": "node scripts/seedAgents.js",
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",

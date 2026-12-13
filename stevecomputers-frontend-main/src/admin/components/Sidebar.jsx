@@ -24,6 +24,7 @@ const Sidebar = () => {
 
   if (user?.role === "superadmin") {
     menu.push({ name: "Agent Management", path: "/admin/agents", icon: "⚡" });
+    menu.push({ name: "Store Settings", path: "/admin/settings", icon: "⚙️" });
   }
 
   const handleLogout = () => {

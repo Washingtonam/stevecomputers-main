@@ -1,5 +1,13 @@
 # React + Vite
 
+## Storefront support features
+
+- Superadmins can edit the store WhatsApp number from **Store Settings**. Storefront contact and order-support links read the public settings endpoint.
+- The floating sales assistant collects product, quantity, needs, delivery area, and contact details, then prepares a WhatsApp handoff. Online hot agents are offered first.
+- Customer registration and **My Profile** support phone and delivery address details.
+
+Run `npm test`, `npm run lint`, and `npm run build` in this directory to test and validate the frontend.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

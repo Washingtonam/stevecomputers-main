@@ -150,16 +150,12 @@ const ProductDetails = () => {
                 Buy Now
               </button>
 
-              <a
-                href={`https://wa.me/2348129097599?text=${encodeURIComponent(
-                  `Hello, I want to order ${product.name} for ${formatNaira(price)}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-green-500 text-white px-5 py-2 rounded"
+              <Link
+                to={`/?salesChat=1&product=${encodeURIComponent(product.name)}`}
+                className="rounded bg-emerald-600 px-5 py-2 text-white hover:bg-emerald-700"
               >
-                WhatsApp
-              </a>
+                Chat about this product
+              </Link>
             </div>
 
             {/* DESCRIPTION */}

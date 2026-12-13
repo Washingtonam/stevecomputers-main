@@ -1,4 +1,8 @@
+import useStoreSettings from "../../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../../lib/salesChat";
+
 const Training = () => {
+  const { settings } = useStoreSettings();
   return (
     <div className="p-6 max-w-4xl mx-auto">
 
@@ -14,10 +18,8 @@ const Training = () => {
         <li>✔ Hands-on experience</li>
       </ul>
 
-      <a href="https://wa.me/2348179736442">
-        <button className="bg-blue-600 text-white px-6 py-2 rounded">
-          Apply Now
-        </button>
+      <a href={buildWhatsAppUrl(settings.whatsappPhone, "Hello, I would like to ask about your training programs.")} target="_blank" rel="noopener noreferrer" aria-disabled={!settings.whatsappPhone} className={`inline-block rounded bg-blue-600 px-6 py-2 text-white ${settings.whatsappPhone ? "" : "pointer-events-none opacity-50"}`}>
+        Apply Now
       </a>
 
     </div>

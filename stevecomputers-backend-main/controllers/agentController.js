@@ -1,6 +1,8 @@
 const bcrypt = require("bcryptjs");
 const Agent = require("../models/Agent");
 const User = require("../models/User");
+const { canLinkExistingAccount } = require("../utils/agentAccountPolicy");
+const emailQuery = require("../utils/emailQuery");
 
 const publicFields = "name phone title isHot isActive isOnline";
 
@@ -17,11 +19,12 @@ exports.getPublicAgents = async (req, res) => {
 
 exports.getAgents = async (req, res) => {
   try {
-    const agents = await Agent.find().populate("user", "email").sort({ isHot: -1, name: 1 });
+    const agents = await Agent.find().populate("user", "email role").sort({ isHot: -1, name: 1 });
     res.json(agents.map((agent) => {
       const item = agent.toObject();
       item.email = agent.user?.email || "";
       item.hasLogin = Boolean(agent.user);
+      item.linkedRole = agent.user?.role || "";
       delete item.user;
       return item;
     }));
@@ -32,10 +35,6 @@ exports.getAgents = async (req, res) => {
 
 exports.getMyAvailability = async (req, res) => {
   try {
-    if (req.user.role !== "agent") {
-      return res.status(403).json({ message: "Agent access only" });
-    }
-
     const agent = await Agent.findOne({ user: req.user._id }).select("name isActive isOnline");
     if (!agent) return res.status(404).json({ message: "No agent profile is linked to this account" });
     res.json(agent);
@@ -46,9 +45,6 @@ exports.getMyAvailability = async (req, res) => {
 
 exports.updateMyAvailability = async (req, res) => {
   try {
-    if (req.user.role !== "agent") {
-      return res.status(403).json({ message: "Agent access only" });
-    }
     if (typeof req.body.isOnline !== "boolean") {
       return res.status(400).json({ message: "isOnline must be true or false" });
     }
@@ -73,22 +69,41 @@ const saveAgentLogin = async (agent, input) => {
   let user = agent.user ? await User.findById(agent.user) : null;
 
   if (!email && !password) {
-    if (user) {
+    if (user?.role === "agent") {
       user.name = agent.name;
       user.phone = agent.phone;
       await user.save();
     }
     return;
   }
-  if ((!email && !user) || (password && password.length < 8)) {
+  if (!email || (password && password.length < 8)) {
     const error = new Error("Provide an email and a password of at least 8 characters to create or update a login");
     error.status = 400;
     throw error;
   }
 
-  const resolvedEmail = email || user.email;
-  const duplicate = await User.findOne({ email: resolvedEmail });
+  if (user && user.role !== "agent") {
+    if (email !== user.email.toLowerCase() || password) {
+      const error = new Error("Credentials for a linked admin account must be managed from that account");
+      error.status = 400;
+      throw error;
+    }
+    return;
+  }
+
+  const resolvedEmail = email;
+  const duplicate = await User.findOne(emailQuery(resolvedEmail));
   if (duplicate && (!user || duplicate._id.toString() !== user._id.toString())) {
+    if (canLinkExistingAccount(duplicate.role, Boolean(password))) {
+      const alreadyLinked = await Agent.findOne({ user: duplicate._id });
+      if (alreadyLinked && alreadyLinked._id.toString() !== agent._id.toString()) {
+        const error = new Error("This account is already linked to another agent");
+        error.status = 409;
+        throw error;
+      }
+      agent.user = duplicate._id;
+      return;
+    }
     const error = new Error("An account already uses this email");
     error.status = 409;
     throw error;
@@ -113,8 +128,10 @@ const saveAgentLogin = async (agent, input) => {
   }
 
   user.email = resolvedEmail;
-  user.name = agent.name;
-  user.phone = agent.phone;
+  if (user.role === "agent") {
+    user.name = agent.name;
+    user.phone = agent.phone;
+  }
   if (password) user.password = await bcrypt.hash(password, 10);
   await user.save();
 };

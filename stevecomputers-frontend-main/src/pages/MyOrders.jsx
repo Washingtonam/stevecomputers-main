@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import useStoreSettings from "../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../lib/salesChat";
 
 const formatOrderDate = (value) =>
   new Date(value).toLocaleDateString("en-NG", {
@@ -20,6 +22,7 @@ const statusStyles = {
 const MyOrders = () => {
   const [orders, setOrders] = useState([]);
   const token = localStorage.getItem("token");
+  const { settings } = useStoreSettings();
   const [loading, setLoading] = useState(Boolean(token));
 
   useEffect(() => {
@@ -169,12 +172,11 @@ const MyOrders = () => {
 
                 {/* WHATSAPP */}
                 <a
-                  href={`https://wa.me/2348129097599?text=${encodeURIComponent(
-                    `Hello, I want to ask about my order (${order.orderId}).`
-                  )}`}
+                  href={buildWhatsAppUrl(settings.whatsappPhone, `Hello, I want to ask about my order (${order.orderId}).`)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-green-500 text-white px-4 py-2 text-sm rounded"
+                  aria-disabled={!settings.whatsappPhone}
+                  className={`bg-green-500 text-white px-4 py-2 text-sm rounded ${settings.whatsappPhone ? "" : "pointer-events-none opacity-50"}`}
                 >
                   Contact Support
                 </a>

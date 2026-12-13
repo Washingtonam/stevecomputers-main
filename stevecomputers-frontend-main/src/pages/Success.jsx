@@ -3,11 +3,14 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/cart-context";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import useStoreSettings from "../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../lib/salesChat";
 
 const Success = () => {
   const { clearCart } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
+  const { settings } = useStoreSettings();
 
   const reference = new URLSearchParams(location.search).get("reference");
 
@@ -133,12 +136,11 @@ const Success = () => {
           {/* WHATSAPP */}
           {order && (
             <a
-              href={`https://wa.me/2348129097599?text=${encodeURIComponent(
-                `Hello, I placed an order (${order.orderId}). I need assistance.`
-              )}`}
+              href={buildWhatsAppUrl(settings.whatsappPhone, `Hello, I placed an order (${order.orderId}). I need assistance.`)}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-green-600 text-white py-2 rounded text-center"
+              aria-disabled={!settings.whatsappPhone}
+              className={`bg-green-600 text-white py-2 rounded text-center ${settings.whatsappPhone ? "" : "pointer-events-none opacity-50"}`}
             >
               Contact Support (WhatsApp)
             </a>

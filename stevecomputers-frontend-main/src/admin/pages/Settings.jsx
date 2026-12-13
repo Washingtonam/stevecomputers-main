@@ -1,0 +1,89 @@
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { apiUrl } from "../../lib/api";
+
+const Settings = () => {
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const token = localStorage.getItem("token");
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl("/api/settings/public"))
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Unable to load store settings");
+        if (active) setWhatsappPhone(data.whatsappPhone || "");
+      })
+      .catch((error) => toast.error(error.message))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const saveSettings = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const response = await fetch(apiUrl("/api/settings"), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ whatsappPhone })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to save settings");
+      setWhatsappPhone(data.whatsappPhone);
+      toast.success("Store contact settings saved");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <header className="mb-7">
+        <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Super Admin</p>
+        <h1 className="mt-1 text-3xl font-bold text-slate-950">Store settings</h1>
+        <p className="mt-2 text-sm text-slate-500">Manage the WhatsApp number customers use to contact your team.</p>
+      </header>
+
+      <section className="max-w-2xl rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+        <div className="flex items-start gap-4">
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-2xl" aria-hidden="true">💬</div>
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">WhatsApp contact</h2>
+            <p className="mt-1 text-sm leading-6 text-slate-500">This is the default support number used across the storefront and sales handoff. Enter the country code and number; spaces and a leading + are okay.</p>
+          </div>
+        </div>
+        <form onSubmit={saveSettings} className="mt-6">
+          <label htmlFor="whatsapp-number" className="block text-sm font-semibold text-slate-700">WhatsApp number</label>
+          <input
+            id="whatsapp-number"
+            type="tel"
+            required
+            minLength={8}
+            maxLength={24}
+            disabled={loading}
+            value={whatsappPhone}
+            onChange={(event) => setWhatsappPhone(event.target.value)}
+            placeholder="+234 812 909 7599"
+            className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-50"
+          />
+          <p className="mt-2 text-xs text-slate-500">The number is normalized before it is used in WhatsApp links.</p>
+          <button type="submit" disabled={loading || saving} className="mt-5 rounded-xl bg-slate-950 px-5 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+            {loading ? "Loading…" : saving ? "Saving…" : "Save settings"}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+};
+
+export default Settings;

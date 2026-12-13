@@ -1,11 +1,9 @@
+import useStoreSettings from "../../hooks/useStoreSettings";
+import { buildWhatsAppUrl } from "../../lib/salesChat";
+
 const PosInstallation = () => {
-  const phone = "2348129097599";
-
-  const message = encodeURIComponent(
-    "Hello, I want to set up a Business Management System for my business."
-  );
-
-  const whatsappLink = `https://wa.me/${phone}?text=${message}`;
+  const { settings } = useStoreSettings();
+  const whatsappLink = buildWhatsAppUrl(settings.whatsappPhone, "Hello, I want to set up a Business Management System for my business.");
 
   return (
     <div className="bg-gray-50">
@@ -24,7 +22,9 @@ const PosInstallation = () => {
           <a
             href={whatsappLink}
             target="_blank"
-            className="bg-green-500 hover:bg-green-600 text-white px-6 py-3 rounded-lg"
+            rel="noopener noreferrer"
+            aria-disabled={!whatsappLink}
+            className={`bg-green-500 hover:bg-green-600 text-white px-6 py-3 rounded-lg ${whatsappLink ? "" : "pointer-events-none opacity-50"}`}
           >
             💬 Setup My Business Now
           </a>
@@ -109,7 +109,7 @@ const PosInstallation = () => {
                 <li>Basic training</li>
               </ul>
 
-              <a href={whatsappLink} className="block text-center bg-black text-white py-2 rounded">
+              <a href={whatsappLink} aria-disabled={!whatsappLink} className={`block text-center bg-black text-white py-2 rounded ${whatsappLink ? "" : "pointer-events-none opacity-50"}`}>
                 Choose Plan
               </a>
             </div>
@@ -126,7 +126,7 @@ const PosInstallation = () => {
                 <li>Customer tracking</li>
               </ul>
 
-              <a href={whatsappLink} className="block text-center bg-green-500 text-white py-2 rounded">
+              <a href={whatsappLink} aria-disabled={!whatsappLink} className={`block text-center bg-green-500 text-white py-2 rounded ${whatsappLink ? "" : "pointer-events-none opacity-50"}`}>
                 Most Popular
               </a>
             </div>
@@ -143,7 +143,7 @@ const PosInstallation = () => {
                 <li>Full business control</li>
               </ul>
 
-              <a href={whatsappLink} className="block text-center bg-black text-white py-2 rounded">
+              <a href={whatsappLink} aria-disabled={!whatsappLink} className={`block text-center bg-black text-white py-2 rounded ${whatsappLink ? "" : "pointer-events-none opacity-50"}`}>
                 Choose Plan
               </a>
             </div>
@@ -189,7 +189,9 @@ const PosInstallation = () => {
         <a
           href={whatsappLink}
           target="_blank"
-          className="inline-flex items-center gap-2 bg-green-500 px-6 py-3 rounded-lg"
+          rel="noopener noreferrer"
+          aria-disabled={!whatsappLink}
+          className={`inline-flex items-center gap-2 bg-green-500 px-6 py-3 rounded-lg ${whatsappLink ? "" : "pointer-events-none opacity-50"}`}
         >
           💬 Chat on WhatsApp Now
         </a>
