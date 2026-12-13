@@ -46,8 +46,9 @@ const getDeliveryFee = async (deliveryMethod, state) => {
   return 5000;
 };
 
-const calculateOrderItemsTotal = async (items) => {
+const priceOrderItems = async (items) => {
   let totalAmount = 0;
+  const pricedItems = [];
 
   for (const item of items) {
     const product = await Product.findById(item.product);
@@ -62,9 +63,14 @@ const calculateOrderItemsTotal = async (items) => {
 
     const price = product.discountPrice || product.price;
     totalAmount += price * item.quantity;
+    pricedItems.push({
+      product: product._id,
+      quantity: item.quantity,
+      price
+    });
   }
 
-  return totalAmount;
+  return { items: pricedItems, totalAmount };
 };
 
 
@@ -96,15 +102,15 @@ exports.createOrder = async (req, res) => {
       });
     }
 
-    const totalAmount = await calculateOrderItemsTotal(items);
+    const pricedOrder = await priceOrderItems(items);
     const deliveryFee = await getDeliveryFee(deliveryMethod, state);
 
     if (paymentMethod === "online") {
       const order = await Order.create({
         orderId: generateOrderId(),
         user: req.user._id,
-        items,
-        totalAmount: totalAmount + deliveryFee,
+        items: pricedOrder.items,
+        totalAmount: pricedOrder.totalAmount + deliveryFee,
         deliveryMethod,
         paymentMethod,
         deliveryFee,
@@ -137,8 +143,8 @@ exports.createOrder = async (req, res) => {
       const order = await Order.create({
         orderId: generateOrderId(),
         user: req.user._id,
-        items,
-        totalAmount: totalAmount + deliveryFee,
+        items: pricedOrder.items,
+        totalAmount: pricedOrder.totalAmount + deliveryFee,
         deliveryMethod,
         paymentMethod,
         deliveryFee,
@@ -358,8 +364,8 @@ exports.getTopProducts = async (req, res) => {
 exports.getOrderById = async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
-      .populate("user", "name email")
-      .populate("items.product", "name price");
+      .populate("user", "name email phone")
+      .populate("items.product", "name");
 
     if (!order) {
       return res.status(404).json({ message: "Order not found" });

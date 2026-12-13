@@ -19,7 +19,8 @@ const orderSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Product"
       },
-      quantity: Number
+      quantity: Number,
+      price: { type: Number, min: 0 }
     }
   ],
 

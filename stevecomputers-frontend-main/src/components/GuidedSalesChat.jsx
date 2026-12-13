@@ -1,127 +1,78 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useAgentRoster from "../hooks/useAgentRoster";
 import useStoreSettings from "../hooks/useStoreSettings";
 import { apiUrl } from "../lib/api";
-import { formatNaira } from "../lib/currency";
-import {
-  availableAgentsFirst,
-  buildSalesMessage,
-  buildWhatsAppUrl,
-  businessDictionary,
-  createSalesSession,
-  getSalesSuggestions,
-  readSalesSession,
-  salesQuestions,
-  saveSalesSession
-} from "../lib/salesChat";
+import { availableAgentsFirst, buildWhatsAppUrl } from "../lib/salesChat";
 
-const GuidedSalesChat = ({ open, initialProduct, newSession = false, onClose }) => {
+const createWelcomeMessage = (product) => ({
+  role: "assistant",
+  content: product
+    ? `Hi! I can help check current catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
+    : "Hi! Ask me about products, current prices, bundles, or our POS, CCTV, repair, and training services. I’ll check the catalog before quoting product prices."
+});
+
+const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
   const agents = availableAgentsFirst(useAgentRoster());
   const { settings, loading: settingsLoading } = useStoreSettings();
-  const [session, setSession] = useState(() => newSession
-    ? createSalesSession(initialProduct || "")
-    : readSalesSession(initialProduct || ""));
-  const [products, setProducts] = useState([]);
-  const currentQuestion = salesQuestions[Math.min(session.step, salesQuestions.length - 1)];
-  const currentInput = currentQuestion ? session.answers[currentQuestion.key] : "";
-  const suggestionInput = [session.answers.product, session.answers.needs, currentInput].filter(Boolean).join(" ");
-  const suggestions = useMemo(() => getSalesSuggestions(suggestionInput, products), [suggestionInput, products]);
-  const canSuggest = ["product", "needs"].includes(currentQuestion?.key);
+  const [messages, setMessages] = useState(() => [createWelcomeMessage(initialProduct)]);
+  const [draft, setDraft] = useState(initialProduct ? `I'm interested in ${initialProduct}. ` : "");
+  const [handoffMessage, setHandoffMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const messageEndRef = useRef(null);
 
   useEffect(() => {
-    saveSalesSession(session);
-  }, [session]);
-
-  useEffect(() => {
-    if (!open || products.length) return undefined;
-    let active = true;
-    fetch(apiUrl("/api/products"))
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || "Unable to load current product offers");
-        const catalog = Array.isArray(data.products) ? data.products : data;
-        if (active && Array.isArray(catalog)) setProducts(catalog);
-      })
-      .catch((error) => {
-        if (active) console.error(error);
-      });
-
-    return () => { active = false; };
-  }, [open, products.length]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setSession((current) => ({
-        ...current,
-        detectedTopic: suggestions.detectedTopic,
-        suggestedPrompts: suggestions.suggestedPrompts,
-        autofillDraft: suggestions.autofillDraft,
-        lastQuotedOffer: suggestions.lastQuotedOffer
-      }));
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [suggestions]);
+    messageEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [messages, sending]);
 
   if (!open) return null;
 
-  const start = () => setSession((current) => ({ ...current, started: true }));
-
-  const updateAnswer = (event) => {
-    const { name, value } = event.target;
-    setSession((current) => {
-      const answers = { ...current.answers, [name]: value };
-      const context = [answers.product, answers.needs, value].filter(Boolean).join(" ");
-      const next = getSalesSuggestions(context, products);
-      return {
-        ...current,
-        answers,
-        ...(name === "product" || name === "needs" ? next : {})
-      };
-    });
-  };
-
-  const continueChat = (event) => {
+  const sendMessage = async (event) => {
     event.preventDefault();
-    if (!currentQuestion || (!currentQuestion.optional && !session.answers[currentQuestion.key].trim())) return;
-    setSession((current) => ({ ...current, step: current.step + 1 }));
+    const text = draft.trim();
+    if (!text || sending) return;
+
+    const nextMessages = [...messages, { role: "user", content: text }];
+    setMessages(nextMessages);
+    setDraft("");
+    setError("");
+    setHandoffMessage("");
+    setSending(true);
+
+    try {
+      const response = await fetch(apiUrl("/api/sales-chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: nextMessages.slice(-20) })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to reach the sales assistant.");
+      if (typeof data.reply !== "string" || !data.reply.trim()) {
+        throw new Error("The sales assistant returned an empty reply. Please try again.");
+      }
+
+      setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
+      setHandoffMessage(typeof data.handoff === "string" ? data.handoff : "");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSending(false);
+    }
   };
 
-  const selectPrompt = (prompt, append = false) => {
-    if (!currentQuestion) return;
-    setSession((current) => {
-      const currentValue = current.answers[currentQuestion.key];
-      const value = append && currentValue ? `${currentValue.trim()} ${prompt}` : prompt;
-      const answers = { ...current.answers, [currentQuestion.key]: value };
-      const next = getSalesSuggestions([answers.product, answers.needs].filter(Boolean).join(" "), products);
-      return { ...current, answers, selectedPrompt: prompt, ...next };
-    });
-  };
-
-  const applyDraft = () => {
-    const topic = businessDictionary.find((entry) => entry.id === suggestions.detectedTopic);
-    setSession((current) => ({
-      ...current,
-      answers: {
-        ...current.answers,
-        product: current.answers.product || topic?.label || "Computer product or service",
-        needs: suggestions.autofillDraft
-      },
-      selectedPrompt: suggestions.autofillDraft,
-      detectedTopic: suggestions.detectedTopic,
-      suggestedPrompts: suggestions.suggestedPrompts,
-      autofillDraft: suggestions.autofillDraft,
-      lastQuotedOffer: suggestions.lastQuotedOffer
-    }));
-  };
-
-  const waLink = (agent) => buildWhatsAppUrl(
+  const handoffLink = (agent) => buildWhatsAppUrl(
     agent?.phone || settings.whatsappPhone,
-    buildSalesMessage(session.answers, agent?.name, { ...session, activeAgent: agent?.name || "" })
+    handoffMessage
   );
-  const generalLink = buildWhatsAppUrl(
-    settings.whatsappPhone,
-    buildSalesMessage(session.answers, "", { ...session, activeAgent: "" })
-  );
+  const storeLink = buildWhatsAppUrl(settings.whatsappPhone, handoffMessage);
+  const fallbackTranscript = messages
+    .slice(-8)
+    .map((message) => `${message.role === "user" ? "Customer" : "Assistant"}: ${message.content}`)
+    .join("\n")
+    .slice(-4000);
+  const fallbackLink = error
+    ? buildWhatsAppUrl(settings.whatsappPhone, `Hello, I need help with my sales enquiry.\n\nRecent conversation:\n${fallbackTranscript}`)
+    : "";
 
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/60 p-4" onMouseDown={(event) => {
@@ -131,139 +82,84 @@ const GuidedSalesChat = ({ open, initialProduct, newSession = false, onClose }) 
         <header className="flex items-start justify-between gap-4 bg-slate-950 px-5 py-5 text-white sm:px-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">Steve Computers · Sales assistant</p>
-            <h2 id="guided-chat-title" className="mt-1 text-xl font-bold">Let’s find the right option</h2>
+            <h2 id="guided-chat-title" className="mt-1 text-xl font-bold">How can I help?</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close chat" className="rounded-full px-2 py-1 text-2xl leading-none text-slate-300 hover:bg-white/10 hover:text-white">×</button>
         </header>
 
-        {!session.started ? (
-          <div className="p-6 sm:p-8">
-            <div className="rounded-2xl bg-slate-50 p-5 text-sm leading-6 text-slate-600">
-              I’ll help you narrow down the right product or service, then prepare a useful summary for an online agent. No phone number needed before we connect you on WhatsApp.
-            </div>
-            <button type="button" onClick={start} className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700">Start chat</button>
-          </div>
-        ) : (
-          <>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 sm:p-6" aria-live="polite">
-              <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">Hi! I’ll gather a few details so our team can help you faster.</p>
-              {salesQuestions.slice(0, session.step).map((question) => (
-                <div key={question.key} className="space-y-2">
-                  <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">{question.prompt}</p>
-                  <p className="ml-auto max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-emerald-700 p-3 text-sm text-white">{session.answers[question.key] || (question.optional ? "Skipped" : "")}</p>
-                </div>
-              ))}
-              {session.step < salesQuestions.length ? (
-                <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">{salesQuestions[session.step].prompt}</p>
-              ) : (
-                <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-700 shadow-sm">Thanks{session.answers.customerName ? `, ${session.answers.customerName}` : ""}. Your request is ready. Choose an online agent to send it on WhatsApp; hot agents appear first.</p>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 sm:p-6" aria-live="polite">
+          {messages.map((message, index) => (
+            <p
+              key={`${message.role}-${index}`}
+              className={`max-w-[90%] whitespace-pre-wrap rounded-2xl p-3 text-sm shadow-sm ${
+                message.role === "user"
+                  ? "ml-auto rounded-tr-sm bg-emerald-700 text-white"
+                  : "rounded-tl-sm bg-white text-slate-700"
+              }`}
+            >
+              {message.content}
+            </p>
+          ))}
+          {sending && <p className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-3 text-sm text-slate-500 shadow-sm">Checking that for you…</p>}
+          {error && (
+            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              <p role="alert">{error}</p>
+              {fallbackLink && (
+                <a href={fallbackLink} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-semibold underline">
+                  Continue with the store on WhatsApp
+                </a>
               )}
             </div>
+          )}
+          <div ref={messageEndRef} />
+        </div>
 
-            {session.step < salesQuestions.length ? (
-              <form onSubmit={continueChat} className="border-t border-slate-200 bg-white p-4 sm:p-5">
-                <label htmlFor={`sales-answer-${currentQuestion.key}`} className="sr-only">{currentQuestion.prompt}</label>
-                <div className="flex items-start gap-2">
-                  {currentQuestion.key === "needs" ? (
-                    <textarea
-                      id={`sales-answer-${currentQuestion.key}`}
-                      autoFocus
-                      required={!currentQuestion.optional}
-                      name={currentQuestion.key}
-                      value={currentInput}
-                      onChange={updateAnswer}
-                      placeholder={currentQuestion.placeholder}
-                      rows={3}
-                      className="min-w-0 flex-1 resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-600"
-                    />
-                  ) : (
-                    <input
-                      id={`sales-answer-${currentQuestion.key}`}
-                      autoFocus
-                      required={!currentQuestion.optional}
-                      min={currentQuestion.type === "number" ? "1" : undefined}
-                      type={currentQuestion.type || "text"}
-                      name={currentQuestion.key}
-                      value={currentInput}
-                      onChange={updateAnswer}
-                      placeholder={currentQuestion.placeholder}
-                      className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-600"
-                    />
-                  )}
-                  <button type="submit" className="rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800">Next</button>
-                </div>
-
-                {currentQuestion.optional && (
-                  <button type="button" onClick={() => setSession((current) => ({ ...current, step: current.step + 1 }))} className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-700">Skip this question</button>
-                )}
-
-                {canSuggest && (
-                  <div className="mt-3 space-y-3">
-                    <div>
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Quick prompts · tap to use, + to add</p>
-                      <div className="flex flex-wrap gap-2">
-                        {suggestions.suggestedPrompts.map((prompt) => (
-                          <span key={prompt} className="inline-flex max-w-full items-center overflow-hidden rounded-full border border-emerald-200 bg-emerald-50 text-xs text-emerald-900">
-                            <button type="button" onClick={() => selectPrompt(prompt)} className="px-3 py-2 text-left hover:bg-emerald-100">{prompt}</button>
-                            <button type="button" aria-label={`Append ${prompt}`} onClick={() => selectPrompt(prompt, true)} className="border-l border-emerald-200 px-2 py-2 font-bold hover:bg-emerald-100">+</button>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {suggestions.lastQuotedOffer && (
-                      <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-                        {suggestions.lastQuotedOffer.source === "catalog" ? "Current catalog match" : "Example price from your prompt"}: <strong>{suggestions.lastQuotedOffer.label}</strong>
-                        {suggestions.lastQuotedOffer.price ? ` · ${formatNaira(suggestions.lastQuotedOffer.price)}` : ""}
-                        {" — please confirm availability and current price."}
-                      </p>
-                    )}
-
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Auto-fill draft</p>
-                      <p className="mt-1 text-sm leading-5 text-slate-700">{suggestions.autofillDraft}</p>
-                      <button type="button" onClick={applyDraft} className="mt-2 text-xs font-semibold text-emerald-700 hover:text-emerald-900">Use this draft in my request</button>
-                    </div>
-                  </div>
-                )}
-                <p className="mt-2 text-right text-xs text-slate-400">Question {session.step + 1} of {salesQuestions.length}</p>
-              </form>
+        {handoffMessage && (
+          <div className="space-y-2 border-t border-slate-200 bg-white p-4 sm:px-5">
+            <p className="text-sm font-semibold text-slate-800">Your summary is ready. Choose a WhatsApp contact to send it:</p>
+            {agents.map((agent) => (
+              handoffLink(agent) && (
+                <a key={agent._id} href={handoffLink(agent)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 transition hover:border-emerald-400 hover:bg-emerald-50">
+                  <span>
+                    <span className="block font-semibold text-slate-900">{agent.name}</span>
+                    <span className="text-xs text-slate-500">{agent.isHot ? "Hot agent · first in line" : agent.title || "Customer support"} · Online</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold text-emerald-700">Send on WhatsApp →</span>
+                </a>
+              )
+            ))}
+            {storeLink ? (
+              <a href={storeLink} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700">
+                {agents.length ? "Send to the store instead" : "Send to the store on WhatsApp"}
+              </a>
+            ) : settingsLoading ? (
+              <p className="text-sm text-slate-500">Loading store contact…</p>
             ) : (
-              <div className="border-t border-slate-200 bg-white p-4 sm:p-5">
-                {agents.length ? (
-                  <div className="space-y-2">
-                    {agents.map((agent) => (
-                      waLink(agent) ? (
-                        <a key={agent._id} href={waLink(agent)} target="_blank" rel="noopener noreferrer" onClick={() => setSession((current) => ({ ...current, activeAgent: agent.name }))} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 transition hover:border-emerald-400 hover:bg-emerald-50">
-                          <span>
-                            <span className="block font-semibold text-slate-900">{agent.name}</span>
-                            <span className="text-xs text-slate-500">{agent.isHot ? "Hot agent · first in line" : agent.title || "Customer support"} · Online</span>
-                          </span>
-                          <span className="shrink-0 text-sm font-semibold text-emerald-700">Continue →</span>
-                        </a>
-                      ) : (
-                        <button key={agent._id} type="button" disabled className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left opacity-50">
-                          <span className="font-semibold text-slate-900">{agent.name}</span>
-                          <span className="text-xs text-slate-500">Contact unavailable</span>
-                        </button>
-                      )
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">No live agents are online right now. You can still send your request to the store WhatsApp line.</p>
-                )}
-                {generalLink ? (
-                  <a href={generalLink} target="_blank" rel="noopener noreferrer" onClick={() => setSession((current) => ({ ...current, activeAgent: "" }))} className="mt-3 block rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700">
-                    {agents.length ? "Message the store instead" : "Continue on WhatsApp"}
-                  </a>
-                ) : (
-                  <p role="alert" className="mt-3 text-sm text-rose-700">{settingsLoading ? "Loading store contact…" : "The store WhatsApp number is unavailable. Please try again later."}</p>
-                )}
-                <button type="button" onClick={() => setSession(createSalesSession())} className="mt-1 w-full rounded-xl px-4 py-2 text-sm font-medium text-slate-500 hover:bg-slate-50">Start a new request</button>
-              </div>
+              <p role="alert" className="text-sm text-rose-700">The store WhatsApp number is unavailable. Please try again later.</p>
             )}
-          </>
+            <p className="text-xs text-slate-500">Nothing is sent until you choose a contact and confirm in WhatsApp.</p>
+          </div>
         )}
+
+        <form onSubmit={sendMessage} className="border-t border-slate-200 bg-white p-4 sm:p-5">
+          <label htmlFor="sales-chat-message" className="sr-only">Your message</label>
+          <div className="flex items-end gap-2">
+            <textarea
+              id="sales-chat-message"
+              autoFocus
+              maxLength={2000}
+              rows={2}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Ask a question or tell us what you need…"
+              className="min-w-0 flex-1 resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-600"
+            />
+            <button type="submit" disabled={sending || !draft.trim()} className="rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {sending ? "Sending…" : "Send"}
+            </button>
+          </div>
+          <p className="mt-2 text-right text-xs text-slate-400">Product prices and stock are checked against the current catalog.</p>
+        </form>
       </section>
     </div>
   );
