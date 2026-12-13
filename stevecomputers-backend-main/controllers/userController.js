@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
+const getUserRoleChangeError = require("../utils/userRolePolicy");
 
 // ================= UPDATE PROFILE =================
 exports.updateProfile = async (req, res) => {
@@ -72,7 +73,7 @@ exports.changePassword = async (req, res) => {
 
 // ================= GET ALL USERS (ADMIN) =================
 exports.getUsers = async (req, res) => {
-  const users = await User.find({ role: { $ne: "agent" } }).select("-password");
+  const users = await User.find().select("-password");
   res.json(users);
 };
 
@@ -85,28 +86,18 @@ exports.updateUserRole = async (req, res) => {
     }
 
     const { role } = req.body;
-    if (!["user", "admin", "superadmin"].includes(role)) {
-      return res.status(400).json({ message: "Invalid user role" });
-    }
     const userToUpdate = await User.findById(req.params.id);
 
     if (!userToUpdate) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    if (userToUpdate.role === "agent") {
-      return res.status(400).json({ message: "Manage agent accounts from Agent Management" });
-    }
-
-    // ❌ PREVENT CHANGING YOURSELF
-    if (userToUpdate._id.toString() === req.user._id.toString()) {
-      return res.status(400).json({ message: "You cannot change your own role" });
-    }
-
-    // ❌ PREVENT DOWNGRADING ANOTHER SUPERADMIN
-    if (userToUpdate.role === "superadmin") {
-      return res.status(400).json({ message: "Cannot modify another superadmin" });
-    }
+    const roleChangeError = getUserRoleChangeError(
+      userToUpdate.role,
+      role,
+      userToUpdate._id.toString() === req.user._id.toString()
+    );
+    if (roleChangeError) return res.status(400).json({ message: roleChangeError });
 
     userToUpdate.role = role;
     await userToUpdate.save();
