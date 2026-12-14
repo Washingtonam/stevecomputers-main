@@ -8,6 +8,7 @@ The storefront chat runs on in-house conversation logic and the existing MongoDB
 - Quantity changes and bundles are recalculated from current catalog prices. No combo discount is assumed.
 - POS, CCTV, repairs, and training replies use the published service details in `salesAssistantCatalog.js`; services without a published price remain quote-only.
 - Agent and support requests route before catalog search, so short replies such as “agent” never repeat a product quote. Confirmed products ask only for quantity and expose hot-agent live-chat and WhatsApp actions with the item and conversation carried over.
+- A specific product/model query with no catalog match, such as “bizhub 163,” is treated as an availability/sourcing request and immediately handed to the hot agents with the exact query in the summary. Catalog products without a listed price use the same handoff.
 - A WhatsApp summary is prepared for human handoffs and buying/booking requests. Customers choose whether to continue in the agent chat, send the prepared WhatsApp message, or message the whole online team.
 - Loan or financing questions ask for the target item/budget, upfront amount or repayment period, and intended use. A provided amount or readiness signal prepares a WhatsApp handoff with the loan/budget details and recent conversation.
 

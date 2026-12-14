@@ -173,6 +173,20 @@ const isGreeting = (text) => /^(hi|hello|hey|good morning|good afternoon|good ev
 const isAvailabilityRequest = (text) => /\b(available|availability|in stock|stock|inventory)\b/i.test(text);
 const isBundleRequest = (text) => /\b(bundle|bundles|combo|combination)\b/i.test(text);
 const isDeliveryRequest = (text) => /\b(delivery|deliver|pickup|pick up)\b/i.test(text);
+const isSpecificCatalogQuery = (text) => {
+  const nonProductTerms = new Set([
+    "anything", "ask", "asking", "assist", "assistance", "find", "help", "info",
+    "information", "know", "more", "need", "price", "prices", "product", "products",
+    "quote", "something", "tell", "want"
+  ]);
+  return tokenize(text).some((term) => !nonProductTerms.has(term));
+};
+const extractCatalogQuery = (text) => String(text || "")
+  .trim()
+  .replace(/^(?:(?:do you have|have you got|i(?:'m| am) looking for|looking for|i need|i want|can you get|can i get|please (?:check|find|get)|check for|find me)\s+)/i, "")
+  .replace(/\s+(?:price|pricing|availability|available|in stock|stock|please|thanks)\??$/i, "")
+  .replace(/[?.!,]+$/, "")
+  .trim();
 const isLoanRequest = (text) => /\b(loan|finance|financing|installments?|repayment|monthly payments?|qualif(?:y|ication)|borrow|credit)\b/i.test(text);
 const hasLoanProgress = (text) => /\d/.test(text)
   || /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|naira)\b/i.test(text)
@@ -189,7 +203,7 @@ const describeProducts = (products, settings = {}, availabilityRequested = false
   return `${number}${product.name} — ${price}${stock ? `; ${stock}` : ""}`;
 }).join("\n");
 
-const buildHandoff = (items, conversation, serviceInfo, settings = {}, loanRequest = false) => {
+const buildHandoff = (items, conversation, serviceInfo, settings = {}, loanRequest = false, unmatchedQuery = "") => {
   const sanitizeAssistantMessage = (content) => {
     let safeContent = content;
     if (settings.showPrices === false) {
@@ -215,6 +229,7 @@ const buildHandoff = (items, conversation, serviceInfo, settings = {}, loanReque
       })]
       : []),
     ...(serviceInfo ? [`Service: ${serviceInfo.name}`] : []),
+    ...(unmatchedQuery ? [`Unmatched catalog request: ${unmatchedQuery}`] : []),
     ...(loanRequest
       ? [
         "Loan / budget details shared:",
@@ -289,6 +304,29 @@ const getSalesAssistantReply = async (conversation, {
       : [...customerMessages].reverse().find((message) => findService(message.content));
   const serviceId = serviceMessage ? findService(serviceMessage.content) : "";
   const serviceInfo = serviceId ? getServiceInfo(serviceId) : null;
+  const handoffRequested = isHandoffRequest(latestMessage, conversation);
+  const loanProgress = loanRequest && hasLoanProgress(latestMessage);
+  if (
+    latestMatches.length === 0
+    && !findService(latestMessage)
+    && !handoffRequested
+    && !loanProgress
+    && !isAvailabilityRequest(latestMessage)
+    && !isBundleRequest(latestMessage)
+    && !isDeliveryRequest(latestMessage)
+    && extractQuantity(latestMessage) === null
+    && !loanRequest
+    && isSpecificCatalogQuery(latestMessage)
+  ) {
+    const unmatchedQuery = extractCatalogQuery(latestMessage);
+    return {
+      mode: "UNMATCHED_TO_HOT_AGENTS",
+      reply: `I didn’t find a direct catalog listing or price for "${unmatchedQuery}" right now. I’ll connect you with our hot agents to check availability, pricing, or sourcing. Your exact model will be included in the message.`,
+      handoff: buildHandoff(currentItems, conversation, null, chatSettings, loanRequest, unmatchedQuery),
+      items: currentContext,
+      lastOptions: {}
+    };
+  }
   const previousMatches = latestMatches.length
     ? []
     : await findRecentProducts(ProductModel, customerMessages.slice(0, -1));
@@ -339,8 +377,6 @@ const getSalesAssistantReply = async (conversation, {
       stock: item.stock,
       quantity: item.quantity
     }));
-  const handoffRequested = isHandoffRequest(latestMessage, conversation);
-  const loanProgress = loanRequest && hasLoanProgress(latestMessage);
 
   if (selectionMatch && Object.keys(lastOptions).length > 0 && !selectionOption) {
     return {
@@ -488,8 +524,8 @@ const getSalesAssistantReply = async (conversation, {
     if (product.unitPriceNaira === null) {
       return {
         reply: chatSettings.showPrices
-          ? `${product.name} is in the catalog, but its price isn’t listed. I can ask the team to confirm it. Want me to prepare a WhatsApp message?`
-          : `${product.name} — price available on request / via agent. Would you like me to connect you with the team?`,
+          ? `I found ${product.name} in the catalog, but there’s no listed price right now. Our hot agents can confirm pricing and availability using the actions below.`
+          : `I found ${product.name} in the catalog. Price is available on request; our hot agents can confirm pricing and availability using the actions below.`,
         handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
         items: context,
         lastOptions: {}

@@ -59,6 +59,13 @@ const products = [
     description: "Wireless computer mouse",
     price: 9500,
     stock: 20
+  },
+  {
+    _id: "64a000000000000000000008",
+    name: "Printer Model Unpriced",
+    category: "Printers",
+    description: "Printer with no catalog price",
+    stock: 3
   }
 ];
 
@@ -145,6 +152,37 @@ test("routes plain agent requests before repeating catalog replies and carries s
     { ProductModel }
   );
   assert.equal(namedAgent.mode, "HOT_AGENT_HANDOFF");
+});
+
+test("routes an unmatched model to hot agents with its exact query in the handoff", async () => {
+  const result = await getSalesAssistantReply(
+    [{ role: "user", content: "bizhub 163" }],
+    { ProductModel }
+  );
+  const prefixedQuery = await getSalesAssistantReply(
+    [{ role: "user", content: "Do you have Bizhub 163?" }],
+    { ProductModel }
+  );
+  const genericQuestion = await getSalesAssistantReply(
+    [{ role: "user", content: "Do you have something?" }],
+    { ProductModel }
+  );
+
+  assert.equal(result.mode, "UNMATCHED_TO_HOT_AGENTS");
+  assert.match(result.reply, /didn’t find a direct catalog listing or price for "bizhub 163"/i);
+  assert.match(result.handoff, /Unmatched catalog request: bizhub 163/);
+  assert.match(prefixedQuery.handoff, /Unmatched catalog request: Bizhub 163/);
+  assert.doesNotMatch(genericQuestion.reply, /hot agents right now|catalog listing/);
+});
+
+test("routes a catalog product with no listed price to the hot agents", async () => {
+  const result = await getSalesAssistantReply(
+    [{ role: "user", content: "Printer Model Unpriced" }],
+    { ProductModel }
+  );
+
+  assert.match(result.reply, /no listed price/i);
+  assert.match(result.handoff, /Printer Model Unpriced x1/);
 });
 
 test("asks only for quantity after confirming a product and handles bundle/delivery requests", async () => {
