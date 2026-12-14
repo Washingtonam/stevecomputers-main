@@ -131,7 +131,8 @@ test("resolves a numbered selection from the previous product options", async ()
   assert.deepEqual(Object.keys(options.lastOptions), ["1", "2", "3"]);
   assert.match(selection.reply, /Got it — Wireless Mouse \(₦9,500\)/);
   assert.match(selection.reply, /How many are you looking for/);
-  assert.match(selection.handoff, /Wireless Mouse x1/);
+  assert.match(selection.handoff, /Looking for: Wireless Mouse/);
+  assert.match(selection.handoff, /Quantity: 1/);
   assert.equal(selection.items[0].productId, products[6]._id);
   assert.deepEqual(selection.lastOptions, {});
 });
@@ -144,7 +145,8 @@ test("routes plain agent requests before repeating catalog replies and carries s
 
   assert.equal(result.mode, "HOT_AGENT_HANDOFF");
   assert.match(result.reply, /hot agents right now/);
-  assert.match(result.handoff, /HP 78A Toner Cartridge x2/);
+  assert.match(result.handoff, /Looking for: HP 78A Toner Cartridge/);
+  assert.match(result.handoff, /Quantity: 2/);
   assert.equal(result.items[0].quantity, 2);
 
   const namedAgent = await getSalesAssistantReply(
@@ -170,8 +172,9 @@ test("routes an unmatched model to hot agents with its exact query in the handof
 
   assert.equal(result.mode, "UNMATCHED_TO_HOT_AGENTS");
   assert.match(result.reply, /didn’t find a direct catalog listing or price for "bizhub 163"/i);
-  assert.match(result.handoff, /Unmatched catalog request: bizhub 163/);
-  assert.match(prefixedQuery.handoff, /Unmatched catalog request: Bizhub 163/);
+  assert.equal(result.handoff, `Hello Steve Computer Warehouse, I'm looking for "bizhub 163" (not listed in the catalog). Could you check availability, pricing, or sourcing options for me?`);
+  assert.match(prefixedQuery.handoff, /looking for "Bizhub 163" \(not listed in the catalog\)/);
+  assert.doesNotMatch(result.handoff, /Unmatched catalog request|Recent conversation|Assistant:|Customer:/);
   assert.doesNotMatch(genericQuestion.reply, /hot agents right now|catalog listing/);
 });
 
@@ -182,7 +185,8 @@ test("routes a catalog product with no listed price to the hot agents", async ()
   );
 
   assert.match(result.reply, /no listed price/i);
-  assert.match(result.handoff, /Printer Model Unpriced x1/);
+  assert.match(result.handoff, /Looking for: Printer Model Unpriced/);
+  assert.match(result.handoff, /Quantity: 1/);
 });
 
 test("asks only for quantity after confirming a product and handles bundle/delivery requests", async () => {
@@ -205,7 +209,8 @@ test("asks only for quantity after confirming a product and handles bundle/deliv
   assert.doesNotMatch(quote.reply, /another quantity|bundle\/delivery options/);
   assert.match(quantity.reply, /2 × ₦22,000 each = ₦44,000/);
   assert.match(options.reply, /Which area should we deliver to/);
-  assert.match(options.handoff, /HP 78A Toner Cartridge x1/);
+  assert.match(options.handoff, /Looking for: HP 78A Toner Cartridge/);
+  assert.match(options.handoff, /Quantity: 1/);
 });
 
 test("only states qualitative availability unless stock counts are enabled", async () => {
@@ -279,8 +284,9 @@ test("prepares a handoff after the customer asks to speak with an agent", async 
   ], { ProductModel, items: quote.items });
 
   assert.match(confirmation.reply, /hot agents right now/);
-  assert.match(confirmation.handoff, /HP 78A Toner Cartridge x1/);
-  assert.match(confirmation.handoff, /Recent conversation:/);
+  assert.match(confirmation.handoff, /Looking for: HP 78A Toner Cartridge/);
+  assert.match(confirmation.handoff, /Quantity: 1/);
+  assert.doesNotMatch(confirmation.handoff, /Recent conversation|Assistant:|Customer:/);
 });
 
 test("routes loan calculations to a sales assistant with the amount in the handoff", async () => {
@@ -296,9 +302,10 @@ test("routes loan calculations to a sales assistant with the amount in the hando
 
   assert.match(question.reply, /target budget/);
   assert.match(result.reply, /route this to a sales assistant now/);
-  assert.match(result.handoff, /Loan \/ budget details shared:/);
+  assert.match(result.handoff, /Budget \/ plan:/);
   assert.match(result.handoff, /₦250,000/);
   assert.match(result.handoff, /₦50,000 upfront over 6 months/);
+  assert.doesNotMatch(result.handoff, /Assistant:|Customer:|Recent conversation/);
 });
 
 test("hands off a loan request when the customer confirms they are ready", async () => {
@@ -309,7 +316,7 @@ test("hands off a loan request when the customer confirms they are ready", async
   ], { ProductModel });
 
   assert.match(result.reply, /route this to a sales assistant now/);
-  assert.match(result.handoff, /Loan \/ budget details shared:/);
+  assert.match(result.handoff, /Budget \/ plan:/);
 });
 
 test("keeps earlier quoted prices out of WhatsApp summaries when prices are hidden", async () => {

@@ -186,7 +186,9 @@ const extractCatalogQuery = (text) => String(text || "")
   .replace(/^(?:(?:do you have|have you got|i(?:'m| am) looking for|looking for|i need|i want|can you get|can i get|please (?:check|find|get)|check for|find me)\s+)/i, "")
   .replace(/\s+(?:price|pricing|availability|available|in stock|stock|please|thanks)\??$/i, "")
   .replace(/[?.!,]+$/, "")
-  .trim();
+  .trim()
+  .replace(/^["']+|["']+$/g, "")
+  .slice(0, 120);
 const isLoanRequest = (text) => /\b(loan|finance|financing|installments?|repayment|monthly payments?|qualif(?:y|ication)|borrow|credit)\b/i.test(text);
 const hasLoanProgress = (text) => /\d/.test(text)
   || /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|naira)\b/i.test(text)
@@ -203,52 +205,43 @@ const describeProducts = (products, settings = {}, availabilityRequested = false
   return `${number}${product.name} — ${price}${stock ? `; ${stock}` : ""}`;
 }).join("\n");
 
-const buildHandoff = (items, conversation, serviceInfo, settings = {}, loanRequest = false, unmatchedQuery = "") => {
-  const sanitizeAssistantMessage = (content) => {
-    let safeContent = content;
-    if (settings.showPrices === false) {
-      safeContent = safeContent.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
-    }
-    if (!settings.showStockCount) {
-      safeContent = safeContent
-        .replace(/\b\d+\s+in (?:catalog )?stock\b/gi, "availability checked")
-        .replace(/\bcatalog stock:\s*\d+/gi, "availability checked");
-    }
-    return safeContent;
-  };
-  const lines = [
-    "Hello Steve Computer Warehouse, please help with this request.",
-    ...(items.length
-      ? ["Requested products:", ...items.map((product) => {
-        const price = settings.showPrices === false
-          ? "price available on request / via agent"
-          : product.unitPriceNaira === null ? "price not listed" : `${formatNaira(product.unitPriceNaira)} each`;
-        const total = product.unitPriceNaira === null ? "" : `; line total: ${formatNaira(product.unitPriceNaira * product.quantity)}`;
-        const stock = settings.showStockCount ? `; catalog stock: ${product.stock}` : "";
-        return `- ${product.name} x${product.quantity} — ${price}${stock}${settings.showPrices === false ? "" : total}`;
-      })]
-      : []),
-    ...(serviceInfo ? [`Service: ${serviceInfo.name}`] : []),
-    ...(unmatchedQuery ? [`Unmatched catalog request: ${unmatchedQuery}`] : []),
-    ...(loanRequest
-      ? [
-        "Loan / budget details shared:",
-        ...conversation
-          .filter((message) => message.role === "user")
-          .slice(-5)
-          .map((message) => `- ${message.content.replace(/\s+/g, " ").slice(0, 240)}`)
-      ]
-      : []),
-    "Recent conversation:"
+const formatWhatsAppMessage = ({
+  items = [],
+  serviceInfo = null,
+  unmatchedQuery = "",
+  loanRequest = false,
+  conversation = []
+}) => {
+  const budgetNotes = loanRequest
+    ? getRecentCustomerMessages(conversation)
+      .filter((message) => /\b(loan|finance|budget|upfront|repayment|installment|monthly|afford|calculated|ready|naira)\b|\d/i.test(message.content))
+      .slice(-3)
+      .map((message) => message.content.replace(/\s+/g, " ").trim())
+      .join("; ")
+      .slice(0, 400)
+    : "";
+  const requestedProducts = items.flatMap((item) => [
+    `- Looking for: ${String(item.name || "product").slice(0, 120)}`,
+    `- Quantity: ${item.quantity}`
+  ]);
+  const context = [
+    ...(unmatchedQuery ? [`- Also looking for: ${unmatchedQuery}`] : []),
+    ...requestedProducts,
+    ...(serviceInfo ? [`- Service: ${serviceInfo.name}`] : []),
+    ...(budgetNotes ? [`- Budget / plan: ${budgetNotes}`] : [])
   ];
 
-  conversation.slice(-12).forEach((message) => {
-    const rawContent = message.content.replace(/\s+/g, " ").slice(0, 240);
-    const content = message.role === "assistant" ? sanitizeAssistantMessage(rawContent) : rawContent;
-    lines.push(`${message.role === "user" ? "Customer" : "Assistant"}: ${content}`);
-  });
-  return lines.join("\n").slice(0, 2500);
+  if (unmatchedQuery && !requestedProducts.length && !serviceInfo && !budgetNotes) {
+    return `Hello Steve Computer Warehouse, I'm looking for "${unmatchedQuery}" (not listed in the catalog). Could you check availability, pricing, or sourcing options for me?`;
+  }
+  if (!context.length) {
+    return "Hello Steve Computer Warehouse, I'd like help checking availability and prices with your team.";
+  }
+  return `Hello Steve Computer Warehouse, could you help with this request?\n${context.join("\n")}\nPlease check availability and the next steps for me.`.slice(0, 900);
 };
+
+const buildHandoff = (items, conversation, serviceInfo, loanRequest = false, unmatchedQuery = "") =>
+  formatWhatsAppMessage({ items, conversation, serviceInfo, loanRequest, unmatchedQuery });
 
 const buildServiceReply = (serviceInfo, serviceId) => {
   const detail = serviceInfo.details.join(" ");
@@ -283,7 +276,7 @@ const getSalesAssistantReply = async (conversation, {
     return {
       mode: "HOT_AGENT_HANDOFF",
       reply: "Here are our hot agents right now. Choose live chat or WhatsApp below; your item, quantity, and recent conversation will carry over.",
-      handoff: buildHandoff(currentItems, conversation, null, chatSettings, loanRequest),
+      handoff: buildHandoff(currentItems, conversation, null, loanRequest),
       items: currentContext,
       lastOptions: {}
     };
@@ -322,7 +315,7 @@ const getSalesAssistantReply = async (conversation, {
     return {
       mode: "UNMATCHED_TO_HOT_AGENTS",
       reply: `I didn’t find a direct catalog listing or price for "${unmatchedQuery}" right now. I’ll connect you with our hot agents to check availability, pricing, or sourcing. Your exact model will be included in the message.`,
-      handoff: buildHandoff(currentItems, conversation, null, chatSettings, loanRequest, unmatchedQuery),
+      handoff: buildHandoff(currentItems, conversation, null, loanRequest, unmatchedQuery),
       items: currentContext,
       lastOptions: {}
     };
@@ -403,7 +396,7 @@ const getSalesAssistantReply = async (conversation, {
       : " — price available on request / via agent";
     return {
       reply: `Got it — ${selectedProduct.name}${price}. How many are you looking for? You can reach a hot agent using the actions below.`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -428,7 +421,7 @@ const getSalesAssistantReply = async (conversation, {
   }
 
   if (loanProgress) {
-    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, true);
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, true);
     return {
       reply: "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary.",
       handoff,
@@ -444,7 +437,7 @@ const getSalesAssistantReply = async (conversation, {
     }
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -466,7 +459,7 @@ const getSalesAssistantReply = async (conversation, {
   }
 
   if (handoffRequested) {
-    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest);
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, loanRequest);
     return {
       reply: loanRequest
         ? "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary."
@@ -484,7 +477,7 @@ const getSalesAssistantReply = async (conversation, {
     }
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -500,7 +493,7 @@ const getSalesAssistantReply = async (conversation, {
         : "I can check a bundle with this item. What else would you like included?";
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -513,7 +506,7 @@ const getSalesAssistantReply = async (conversation, {
       : `\nTotal: ${formatNaira(currentBundle.totalNaira)} (no bundle discount applied).`;
     return {
       reply: `${lines}${total}\nWould you like to adjust quantities or have the team arrange this bundle?`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -526,7 +519,7 @@ const getSalesAssistantReply = async (conversation, {
         reply: chatSettings.showPrices
           ? `I found ${product.name} in the catalog, but there’s no listed price right now. Our hot agents can confirm pricing and availability using the actions below.`
           : `I found ${product.name} in the catalog. Price is available on request; our hot agents can confirm pricing and availability using the actions below.`,
-        handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+        handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
         items: context,
         lastOptions: {}
       };
@@ -545,7 +538,7 @@ const getSalesAssistantReply = async (conversation, {
       : "Price available on request / via agent. ";
     return {
       reply: `${product.name} — ${priceText}${stockNote ? `${stockNote} ` : ""}${product.quantity > 1 ? "Ready to order? The hot-agent actions are below." : "How many are you looking for? The hot-agent actions are below."}`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -585,4 +578,10 @@ const executeSalesTool = async (name, args, { ProductModel = Product } = {}) => 
   }
 };
 
-module.exports = { calculateBundle, executeSalesTool, getSalesAssistantReply, searchProducts };
+module.exports = {
+  calculateBundle,
+  executeSalesTool,
+  formatWhatsAppMessage,
+  getSalesAssistantReply,
+  searchProducts
+};
