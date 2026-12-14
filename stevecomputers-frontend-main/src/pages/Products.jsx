@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import { PageSeo } from "../components/Seo";
 
 const Products = () => {
   const [products, setProducts] = useState([]);
@@ -86,12 +87,16 @@ const Products = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen">
+      <PageSeo
+        title="Computers, Laptops, Printers & Accessories in Benin City | Steve Computer Warehouse"
+        description="Browse computers, laptops, desktops, printers, toners and other available products from Steve Computer Warehouse in Benin City, Nigeria."
+      />
 
       <div className="max-w-7xl mx-auto p-6">
 
         {/* HEADER */}
         <h1 className="text-2xl font-bold mb-6">
-          All Products
+          Computers, Laptops, Desktops & Printers in Benin City
         </h1>
 
         {/* FILTERS */}

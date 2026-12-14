@@ -1,12 +1,17 @@
 import useStoreSettings from "../../hooks/useStoreSettings";
 import { buildWhatsAppUrl } from "../../lib/salesChat";
+import { PageSeo } from "../../components/Seo";
 
 const Training = () => {
   const { settings } = useStoreSettings();
   return (
     <div className="p-6 max-w-4xl mx-auto">
+      <PageSeo
+        title="Computer & Technology Training in Benin City | Steve Computer Warehouse"
+        description="Ask about practical computer repair and installation training with hands-on experience from Steve Computer Warehouse in Benin City, Nigeria."
+      />
 
-      <h1 className="text-3xl font-bold mb-4">Training Programs</h1>
+      <h1 className="text-3xl font-bold mb-4">Computer & Technology Training in Benin City</h1>
 
       <p className="text-gray-600 mb-4">
         Learn practical tech skills and become a professional technician.

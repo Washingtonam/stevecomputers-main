@@ -1,12 +1,17 @@
 import useStoreSettings from "../../hooks/useStoreSettings";
 import { buildWhatsAppUrl } from "../../lib/salesChat";
+import { PageSeo } from "../../components/Seo";
 
 const Repairs = () => {
   const { settings } = useStoreSettings();
   return (
     <div className="p-6 max-w-4xl mx-auto">
+      <PageSeo
+        title="Computer, Laptop & Printer Repairs in Benin City | Steve Computer Warehouse"
+        description="Get laptop repairs, printer servicing and software fixes from Steve Computer Warehouse in Benin City, Nigeria."
+      />
 
-      <h1 className="text-3xl font-bold mb-4">Device Repairs</h1>
+      <h1 className="text-3xl font-bold mb-4">Computer, Laptop & Printer Repairs in Benin City</h1>
 
       <p className="text-gray-600 mb-4">
         We repair laptops, printers, and other gadgets quickly and professionally.

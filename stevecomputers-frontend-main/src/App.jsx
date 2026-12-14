@@ -6,6 +6,7 @@ import Footer from "./components/Footer";
 import AdminRoute from "./components/AdminRoute";
 import AgentRoute from "./components/AgentRoute";
 import WhatsAppButton from "./components/WhatsAppButton";
+import { LocalBusinessSchema, RobotsMeta } from "./components/Seo";
 
 import Home from "./pages/Home";
 import ProductDetails from "./pages/ProductDetails";
@@ -52,6 +53,8 @@ function App() {
   return (
     <>
       <Toaster position="top-right" />
+      <RobotsMeta />
+      <LocalBusinessSchema />
 
       {!isStaffRoute && <Navbar />}
 

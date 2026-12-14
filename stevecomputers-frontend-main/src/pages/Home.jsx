@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
 import useAgentRoster from "../hooks/useAgentRoster";
+import { PageSeo } from "../components/Seo";
 
 const Home = () => {
   const [products, setProducts] = useState([]);
@@ -124,6 +125,10 @@ const Home = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen">
+      <PageSeo
+        title="Computer & Laptop Sales, Repairs & Services in Benin City | Steve Computer Warehouse"
+        description="Steve Computer Warehouse sells computers and laptops, desktops, printers and toners, and provides computer repairs and technology services in Benin City, Nigeria."
+      />
 
       <section className="relative overflow-hidden bg-slate-950 text-white">
         <div className="absolute -right-32 -top-40 h-96 w-96 rounded-full bg-blue-600/30 blur-3xl" />
@@ -135,7 +140,7 @@ const Home = () => {
             </div>
             <p className="mb-3 text-sm font-bold uppercase tracking-[0.2em] text-blue-300">Steve Computer Warehouse</p>
             <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight md:text-6xl">
-              Your neighborhood tech shop, <span className="text-blue-300">always on.</span>
+              Computer & Laptop Sales, Repairs & Services in <span className="text-blue-300">Benin City</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-slate-300 md:text-lg">
               Shop computers and gadgets, get a repair quote, or ask about an audit, installation, or training. Our team is here to help.

@@ -6,6 +6,14 @@
 - The floating sales assistant collects product, quantity, needs, delivery area, and contact details, then prepares a WhatsApp handoff. Online hot agents are offered first.
 - Customer registration and **My Profile** support phone and delivery address details.
 
+## Storefront SEO and deployment
+
+- Set `VITE_SITE_URL` to the verified primary site origin (for example, `https://your-confirmed-domain`) in the Vite build environment and the Vercel runtime environment. When unset, page canonical tags and the sitemap/robots endpoints use the current deployment origin.
+- Vercel serves `/robots.txt` and `/sitemap.xml` from serverless functions. The sitemap contains known public pages and adds product detail URLs only for products returned by the public products API.
+- Admin, agent, account, and transaction routes are marked `noindex,nofollow` in page metadata and Vercel response headers where supported. They are also excluded from the sitemap and disallowed in robots.txt.
+- LocalBusiness structured data uses the existing public WhatsApp setting for its telephone when configured. Street address and opening hours remain unset until verified business information is provided.
+- Optional `VITE_BUSINESS_STREET_ADDRESS` adds a verified street address to a `PostalAddress` with Benin City and Nigeria. Optional `VITE_BUSINESS_OPENING_HOURS` accepts semicolon-separated Schema.org values such as `Mo-Fr 09:00-17:00; Sa 10:00-14:00`. Leave either variable blank until verified; blank values are omitted from JSON-LD.
+
 Run `npm test`, `npm run lint`, and `npm run build` in this directory to test and validate the frontend.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

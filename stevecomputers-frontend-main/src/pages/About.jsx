@@ -1,8 +1,13 @@
 import { Link } from "react-router-dom";
+import { PageSeo } from "../components/Seo";
 
 const About = () => {
   return (
     <div className="bg-gray-50 min-h-screen">
+      <PageSeo
+        title="About Steve Computer Warehouse | Benin City"
+        description="Learn about Steve Computer Warehouse and our computer products, business technology and support services in Benin City, Nigeria."
+      />
 
       {/* HERO */}
       <div className="bg-gradient-to-r from-slate-900 to-blue-700 text-white py-20 px-6 text-center">

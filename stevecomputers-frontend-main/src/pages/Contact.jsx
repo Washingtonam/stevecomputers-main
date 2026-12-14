@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
 import useAgentRoster from "../hooks/useAgentRoster";
+import { PageSeo } from "../components/Seo";
 
 const whatsappNumber = (phone) => {
   const digits = phone.replace(/\D/g, "");
@@ -48,6 +49,10 @@ const Contact = () => {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <PageSeo
+        title="Contact Steve Computer Warehouse | Benin City"
+        description="Contact Steve Computer Warehouse in Benin City about computer products, prices, repairs and technology services."
+      />
       <div className="mx-auto max-w-6xl px-4 py-10 md:py-14">
         <p className="text-xs font-bold uppercase tracking-widest text-blue-700">Steve Computer Warehouse</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Talk to the team</h1>

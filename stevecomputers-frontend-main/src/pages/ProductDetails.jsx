@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import { useCart } from "../context/cart-context";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
+import { PageSeo } from "../components/Seo";
 
 const ProductDetails = () => {
   const { id } = useParams();
@@ -50,6 +51,10 @@ const ProductDetails = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen p-6">
+      <PageSeo
+        title={`${product.name}${product.category ? ` - ${product.category}` : ""} | Steve Computer Warehouse, Benin City`}
+        description={`${product.description || `Shop ${product.name} at Steve Computer Warehouse.`}${product.category ? ` Category: ${product.category}.` : ""} Available in Benin City, Nigeria.`}
+      />
 
       <div className="max-w-6xl mx-auto">
 

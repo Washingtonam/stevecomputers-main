@@ -1,5 +1,6 @@
 import useStoreSettings from "../../hooks/useStoreSettings";
 import { buildWhatsAppUrl } from "../../lib/salesChat";
+import { PageSeo } from "../../components/Seo";
 
 const PosInstallation = () => {
   const { settings } = useStoreSettings();
@@ -7,12 +8,19 @@ const PosInstallation = () => {
 
   return (
     <div className="bg-gray-50">
+      <PageSeo
+        title="POS & Business System Installation in Benin City | Steve Computer Warehouse"
+        description="Get POS and business management system installation and support for sales, stock and performance from Steve Computer Warehouse in Benin City, Nigeria."
+      />
 
       {/* ================= HERO ================= */}
       <section className="max-w-6xl mx-auto px-4 py-20 text-center">
         <h1 className="text-3xl md:text-5xl font-bold mb-4 leading-tight">
-          Stop Guessing Your Business Profit
+          POS & Business System Installation in Benin City
         </h1>
+        <h2 className="text-2xl md:text-3xl font-bold mb-4 leading-tight">
+          Stop Guessing Your Business Profit
+        </h2>
 
         <p className="text-gray-600 max-w-2xl mx-auto mb-6">
           Get a complete system that tracks your sales, stock, and performance in real-time — no more losses, no more confusion.
