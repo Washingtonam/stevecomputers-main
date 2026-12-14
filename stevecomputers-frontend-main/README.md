@@ -8,7 +8,7 @@
 
 ## Storefront SEO and deployment
 
-- Set `VITE_SITE_URL` to the verified primary site origin (for example, `https://your-confirmed-domain`) in the Vite build environment and the Vercel runtime environment. When unset, page canonical tags and the sitemap/robots endpoints use the current deployment origin.
+- Production builds use `VITE_SITE_URL=https://stevecomputers-frontend.vercel.app` from the tracked `.env.production` file for page canonical URLs and LocalBusiness structured data. Set or update the Vercel project `VITE_SITE_URL` environment variable to override this default if the primary domain changes; configure it in the runtime environment as well so the sitemap and robots endpoints use that domain. Outside production, when unset, page canonical tags and the sitemap/robots endpoints use the current deployment origin.
 - Vercel serves `/robots.txt` and `/sitemap.xml` from serverless functions. The sitemap contains known public pages and adds product detail URLs only for products returned by the public products API.
 - Admin, agent, account, and transaction routes are marked `noindex,nofollow` in page metadata and Vercel response headers where supported. They are also excluded from the sitemap and disallowed in robots.txt.
 - LocalBusiness structured data uses the existing public WhatsApp setting for its telephone when configured. Street address and opening hours remain unset until verified business information is provided.
