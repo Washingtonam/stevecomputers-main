@@ -35,3 +35,13 @@ test("rejects invalid quantities in the client-side product context", async () =
   assert.equal(response.statusCode, 400);
   assert.match(response.body.message, /product list is invalid/);
 });
+
+test("rejects malformed numbered product options", async () => {
+  const response = await invoke({
+    messages: [{ role: "user", content: "3" }],
+    lastOptions: { 3: { productId: "not-an-id", name: "Wireless Mouse" } }
+  });
+
+  assert.equal(response.statusCode, 400);
+  assert.match(response.body.message, /product options are invalid/);
+});

@@ -5,6 +5,8 @@ import { apiUrl } from "../../lib/api";
 const Settings = () => {
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [enableOrderInvoiceJpg, setEnableOrderInvoiceJpg] = useState(true);
+  const [showPrices, setShowPrices] = useState(true);
+  const [showStockCount, setShowStockCount] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const token = localStorage.getItem("token");
@@ -18,6 +20,8 @@ const Settings = () => {
         if (active) {
           setWhatsappPhone(data.whatsappPhone || "");
           setEnableOrderInvoiceJpg(data.enableOrderInvoiceJpg !== false);
+          setShowPrices(data.showPrices !== false);
+          setShowStockCount(data.showStockCount === true);
         }
       })
       .catch((error) => toast.error(error.message))
@@ -37,12 +41,14 @@ const Settings = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ whatsappPhone, enableOrderInvoiceJpg })
+        body: JSON.stringify({ whatsappPhone, enableOrderInvoiceJpg, showPrices, showStockCount })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to save settings");
       setWhatsappPhone(data.whatsappPhone);
       setEnableOrderInvoiceJpg(data.enableOrderInvoiceJpg !== false);
+      setShowPrices(data.showPrices !== false);
+      setShowStockCount(data.showStockCount === true);
       toast.success("Store settings saved");
     } catch (error) {
       toast.error(error.message);
@@ -56,7 +62,7 @@ const Settings = () => {
       <header className="mb-7">
         <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Super Admin</p>
         <h1 className="mt-1 text-3xl font-bold text-slate-950">Store settings</h1>
-        <p className="mt-2 text-sm text-slate-500">Manage the team WhatsApp contact and invoice export options.</p>
+        <p className="mt-2 text-sm text-slate-500">Manage the team WhatsApp contact, invoice exports, and sales chat display.</p>
       </header>
 
       <section className="max-w-2xl rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
@@ -95,6 +101,36 @@ const Settings = () => {
               <span className="mt-1 block text-xs leading-5 text-slate-500">Only super admins can change this. This setting affects order invoice pages; PDF download remains available.</span>
             </span>
           </label>
+          <div className="mt-6 border-t border-slate-200 pt-5">
+            <h2 className="text-sm font-bold text-slate-900">Sales chat display</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500">These settings apply immediately to new sales-chat replies.</p>
+            <label className="mt-3 flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+              <input
+                type="checkbox"
+                checked={showPrices}
+                disabled={loading || saving}
+                onChange={(event) => setShowPrices(event.target.checked)}
+                className="mt-1 h-4 w-4 accent-emerald-700"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">Show product and service prices in chat</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-500">When off, the assistant says prices are available on request and offers a team handoff.</span>
+              </span>
+            </label>
+            <label className="mt-3 flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+              <input
+                type="checkbox"
+                checked={showStockCount}
+                disabled={loading || saving}
+                onChange={(event) => setShowStockCount(event.target.checked)}
+                className="mt-1 h-4 w-4 accent-emerald-700"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">Show numeric stock counts</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-500">Off by default; availability is described without raw counts when a customer asks.</span>
+              </span>
+            </label>
+          </div>
           <button type="submit" disabled={loading || saving} className="mt-5 rounded-xl bg-slate-950 px-5 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
             {loading ? "Loading…" : saving ? "Saving…" : "Save settings"}
           </button>

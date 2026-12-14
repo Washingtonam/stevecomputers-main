@@ -7,8 +7,8 @@ import { availableAgentsFirst, buildWhatsAppUrl } from "../lib/salesChat";
 const createWelcomeMessage = (product) => ({
   role: "assistant",
   content: product
-    ? `Hi! I can help check current catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
-    : "Hi! Ask me about products, current prices, bundles, or our POS, CCTV, repair, and training services. I’ll check the catalog before quoting product prices."
+    ? `Hi! I can help check catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
+    : "Hi! Ask me about products, bundles, or our POS, CCTV, repair, and training services. I’ll check the catalog and guide you to the right next step."
 });
 
 const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
@@ -16,6 +16,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
   const { settings, loading: settingsLoading } = useStoreSettings();
   const [messages, setMessages] = useState(() => [createWelcomeMessage(initialProduct)]);
   const [items, setItems] = useState([]);
+  const [lastOptions, setLastOptions] = useState({});
   const [draft, setDraft] = useState(initialProduct ? `I'm interested in ${initialProduct}. ` : "");
   const [handoffMessage, setHandoffMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -44,7 +45,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
       const response = await fetch(apiUrl("/api/sales-chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages.slice(-20), items })
+        body: JSON.stringify({ messages: nextMessages.slice(-20), items, lastOptions })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to reach the sales assistant.");
@@ -55,6 +56,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
       setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
       setHandoffMessage(typeof data.handoff === "string" ? data.handoff : "");
       setItems(Array.isArray(data.items) ? data.items : []);
+      setLastOptions(data.lastOptions && typeof data.lastOptions === "object" ? data.lastOptions : {});
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -160,7 +162,11 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
               {sending ? "Sending…" : "Send"}
             </button>
           </div>
-          <p className="mt-2 text-right text-xs text-slate-400">Short answers. Current prices from the catalog.</p>
+          <p className="mt-2 text-right text-xs text-slate-400">
+            {settings.showPrices === false
+              ? "Short answers. Ask for a sales assistant to confirm current prices."
+              : "Short answers. Current prices from the catalog."}
+          </p>
         </form>
       </section>
     </div>

@@ -35,6 +35,30 @@ const products = [
     description: "Laser printer",
     price: 150000,
     stock: 0
+  },
+  {
+    _id: "64a000000000000000000005",
+    name: "Gamepad Double Wireless",
+    category: "Gamepad",
+    description: "Wireless double gamepad",
+    price: 18000,
+    stock: 20
+  },
+  {
+    _id: "64a000000000000000000006",
+    name: "Gamepad Single Wireless",
+    category: "Gamepad",
+    description: "Wireless single gamepad",
+    price: 14000,
+    stock: 12
+  },
+  {
+    _id: "64a000000000000000000007",
+    name: "Wireless Mouse",
+    category: "Mouse",
+    description: "Wireless computer mouse",
+    price: 9500,
+    stock: 20
   }
 ];
 
@@ -75,15 +99,61 @@ test("does not hand off an ambiguous product request before clarifying its model
   assert.equal(result.handoff, null);
 });
 
-test("checks live price and stock for the requested model", async () => {
+test("checks live price without adding an unsolicited stock count", async () => {
   const result = await getSalesAssistantReply(
     [{ role: "user", content: "HP 78A cartridge" }],
     { ProductModel }
   );
 
   assert.match(result.reply, /₦22,000 each/);
-  assert.match(result.reply, /4 in stock/);
+  assert.doesNotMatch(result.reply, /4 in stock/);
   assert.equal(result.items[0].productId, products[0]._id);
+});
+
+test("resolves a numbered selection from the previous product options", async () => {
+  const options = await getSalesAssistantReply(
+    [{ role: "user", content: "wireless" }],
+    { ProductModel }
+  );
+  const selection = await getSalesAssistantReply([
+    { role: "user", content: "wireless" },
+    { role: "assistant", content: options.reply },
+    { role: "user", content: "3" }
+  ], { ProductModel, lastOptions: options.lastOptions });
+
+  assert.deepEqual(Object.keys(options.lastOptions), ["1", "2", "3"]);
+  assert.match(selection.reply, /Got it — Wireless Mouse \(₦9,500\)/);
+  assert.match(selection.reply, /bundle or delivery options/);
+  assert.equal(selection.items[0].productId, products[6]._id);
+  assert.deepEqual(selection.lastOptions, {});
+});
+
+test("only states qualitative availability unless stock counts are enabled", async () => {
+  const conversation = [{ role: "user", content: "Is HP 78A cartridge in stock?" }];
+  const result = await getSalesAssistantReply(conversation, { ProductModel });
+  const withCounts = await getSalesAssistantReply(conversation, {
+    ProductModel,
+    settings: { showStockCount: true }
+  });
+
+  assert.match(result.reply, /listed as available/);
+  assert.doesNotMatch(result.reply, /4 in stock/);
+  assert.match(withCounts.reply, /4 in stock/);
+});
+
+test("hides product and service prices when configured", async () => {
+  const productReply = await getSalesAssistantReply(
+    [{ role: "user", content: "Office Printer" }],
+    { ProductModel, settings: { showPrices: false } }
+  );
+  const serviceReply = await getSalesAssistantReply(
+    [{ role: "user", content: "POS pricing" }],
+    { ProductModel, settings: { showPrices: false } }
+  );
+
+  assert.doesNotMatch(productReply.reply, /₦\s?\d/);
+  assert.match(productReply.reply, /price available on request/i);
+  assert.doesNotMatch(serviceReply.reply, /₦\s?\d/);
 });
 
 test("keeps a product in context and recalculates quantity changes", async () => {
@@ -133,14 +203,61 @@ test("prepares a WhatsApp handoff only after the customer confirms", async () =>
   assert.match(confirmation.handoff, /Recent conversation:/);
 });
 
-test("does not claim unavailable stock or invent a missing product price", async () => {
+test("routes loan calculations to a sales assistant with the amount in the handoff", async () => {
+  const question = await getSalesAssistantReply(
+    [{ role: "user", content: "Can I get a loan?" }],
+    { ProductModel }
+  );
+  const result = await getSalesAssistantReply([
+    { role: "user", content: "Can I get a loan?" },
+    { role: "assistant", content: question.reply },
+    { role: "user", content: "My budget is ₦250,000, with ₦50,000 upfront over 6 months." }
+  ], { ProductModel });
+
+  assert.match(question.reply, /target budget/);
+  assert.match(result.reply, /route this to a sales assistant now/);
+  assert.match(result.handoff, /Loan \/ budget details shared:/);
+  assert.match(result.handoff, /₦250,000/);
+  assert.match(result.handoff, /₦50,000 upfront over 6 months/);
+});
+
+test("hands off a loan request when the customer confirms they are ready", async () => {
+  const result = await getSalesAssistantReply([
+    { role: "user", content: "I need financing for a computer." },
+    { role: "assistant", content: "What item or target budget are you considering?" },
+    { role: "user", content: "I've calculated it and I'm ready to proceed." }
+  ], { ProductModel });
+
+  assert.match(result.reply, /route this to a sales assistant now/);
+  assert.match(result.handoff, /Loan \/ budget details shared:/);
+});
+
+test("keeps earlier quoted prices out of WhatsApp summaries when prices are hidden", async () => {
+  const result = await getSalesAssistantReply([
+    { role: "user", content: "HP 78A cartridge" },
+    { role: "assistant", content: "HP 78A is ₦22,000 each. 4 in stock." },
+    { role: "user", content: "Talk to Madam Steve" }
+  ], { ProductModel, settings: { showPrices: false } });
+
+  assert.match(result.reply, /prepared your request/);
+  assert.doesNotMatch(result.handoff, /₦22,000/);
+  assert.doesNotMatch(result.handoff, /4 in stock/);
+});
+
+test("keeps unavailable stock internal unless the customer asks about it", async () => {
   const result = await getSalesAssistantReply(
     [{ role: "user", content: "Office Printer" }],
     { ProductModel }
   );
+  const availability = await getSalesAssistantReply(
+    [{ role: "user", content: "Is the Office Printer in stock?" }],
+    { ProductModel }
+  );
 
   assert.match(result.reply, /₦150,000 each/);
-  assert.match(result.reply, /out of stock/);
+  assert.doesNotMatch(result.reply, /out of stock|in stock/);
+  assert.match(availability.reply, /out of stock/);
+  assert.doesNotMatch(availability.reply, /\d+ in stock/);
 });
 
 test("returns service facts and short scoping questions without an AI provider", async () => {

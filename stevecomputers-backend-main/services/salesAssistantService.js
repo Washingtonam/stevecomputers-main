@@ -159,39 +159,73 @@ const extractQuantity = (text) => {
 };
 
 const isHandoffRequest = (text, conversation) => {
-  const explicitRequest = /\b(ready to buy|i want to (?:buy|purchase|take)|i(?:'ll| will)?\s+(?:buy|purchase|take)|place (?:an )?order|order (?:it|this|that)|book (?:it|a|an|the|pos|cctv|repair|training)|go ahead|proceed|talk to (?:a|an )?(?:person|human|agent|team)|speak to (?:a|an )?(?:person|human|agent|team)|connect (?:me )?(?:to )?(?:a|an )?(?:person|human|agent|team)|whatsapp)\b/i.test(text);
+  const explicitRequest = /\b(ready to buy|i want to (?:buy|purchase|take)|i(?:'ll| will)?\s+(?:buy|purchase|take)|place (?:an )?order|order (?:it|this|that)|book (?:it|a|an|the|pos|cctv|repair|training)|go ahead|proceed|whatsapp)\b/i.test(text)
+    || /\b(?:talk|speak)\s+to\s+(?:(?:a|an)\s+)?(?:person|human|agent|team|sales assistant|madam steve|mr\.? paul|mr\.? washington|jerry)\b/i.test(text)
+    || /\bconnect(?: me)?(?: to)?\s+(?:(?:a|an)\s+)?(?:person|human|agent|team|sales assistant|madam steve|mr\.? paul|mr\.? washington|jerry)\b/i.test(text);
   const previousAssistant = [...conversation].reverse().find((message) => message.role === "assistant")?.content || "";
   const confirmation = /^(yes|yeah|yep|sure|please do|do that|okay|ok)[!. ]*$/i.test(text.trim())
-    && /prepare a WhatsApp summary/i.test(previousAssistant);
+    && /(prepare a WhatsApp summary|sales assistant|WhatsApp contact)/i.test(previousAssistant);
   return explicitRequest || confirmation;
 };
 const isGreeting = (text) => /^(hi|hello|hey|good morning|good afternoon|good evening)[!. ]*$/i.test(text.trim());
+const isAvailabilityRequest = (text) => /\b(available|availability|in stock|stock|inventory)\b/i.test(text);
+const isLoanRequest = (text) => /\b(loan|finance|financing|installments?|repayment|monthly payments?|qualif(?:y|ication)|borrow|credit)\b/i.test(text);
+const hasLoanProgress = (text) => /\d/.test(text)
+  || /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|naira)\b/i.test(text)
+  || /\b(calculated|calculation (?:is )?complete|finished calculating|done calculating|ready(?: to proceed)?|go ahead|proceed|that(?:'s| is) (?:my )?budget|i can afford|let(?:'s| us) do it)\b/i.test(text);
 
-const describeProducts = (products, quantity = 1) => products.map((product, index) => {
+const describeProducts = (products, settings = {}, availabilityRequested = false) => products.map((product, index) => {
   const number = products.length > 1 ? `${index + 1}. ` : "";
-  const price = product.unitPriceNaira === null ? "price not listed" : `${formatNaira(product.unitPriceNaira)} each`;
-  const stock = product.stock > 0 ? `${product.stock} in catalog stock` : "currently out of stock";
-  const itemQuantity = product.quantity || quantity;
-  const total = product.unitPriceNaira === null ? "" : `; ${itemQuantity} total ${formatNaira(product.unitPriceNaira * itemQuantity)}`;
-  return `${number}${product.name} — ${price}; ${stock}${total}`;
+  const price = settings.showPrices === false
+    ? "Price available on request / via agent"
+    : product.unitPriceNaira === null ? "price not listed" : `${formatNaira(product.unitPriceNaira)} each`;
+  const stock = settings.showStockCount
+    ? product.stock > 0 ? `${product.stock} in stock` : "out of stock"
+    : availabilityRequested ? product.stock > 0 ? "available" : "currently out of stock" : "";
+  return `${number}${product.name} — ${price}${stock ? `; ${stock}` : ""}`;
 }).join("\n");
 
-const buildHandoff = (items, conversation, serviceInfo) => {
+const buildHandoff = (items, conversation, serviceInfo, settings = {}, loanRequest = false) => {
+  const sanitizeAssistantMessage = (content) => {
+    let safeContent = content;
+    if (settings.showPrices === false) {
+      safeContent = safeContent.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
+    }
+    if (!settings.showStockCount) {
+      safeContent = safeContent
+        .replace(/\b\d+\s+in (?:catalog )?stock\b/gi, "availability checked")
+        .replace(/\bcatalog stock:\s*\d+/gi, "availability checked");
+    }
+    return safeContent;
+  };
   const lines = [
     "Hello Steve Computer Warehouse, please help with this request.",
     ...(items.length
       ? ["Requested products:", ...items.map((product) => {
-        const price = product.unitPriceNaira === null ? "price not listed" : `${formatNaira(product.unitPriceNaira)} each`;
+        const price = settings.showPrices === false
+          ? "price available on request / via agent"
+          : product.unitPriceNaira === null ? "price not listed" : `${formatNaira(product.unitPriceNaira)} each`;
         const total = product.unitPriceNaira === null ? "" : `; line total: ${formatNaira(product.unitPriceNaira * product.quantity)}`;
-        return `- ${product.name} x${product.quantity} — ${price}; catalog stock: ${product.stock}${total}`;
+        const stock = settings.showStockCount ? `; catalog stock: ${product.stock}` : "";
+        return `- ${product.name} x${product.quantity} — ${price}${stock}${settings.showPrices === false ? "" : total}`;
       })]
       : []),
     ...(serviceInfo ? [`Service: ${serviceInfo.name}`] : []),
+    ...(loanRequest
+      ? [
+        "Loan / budget details shared:",
+        ...conversation
+          .filter((message) => message.role === "user")
+          .slice(-5)
+          .map((message) => `- ${message.content.replace(/\s+/g, " ").slice(0, 240)}`)
+      ]
+      : []),
     "Recent conversation:"
   ];
 
   conversation.slice(-12).forEach((message) => {
-    const content = message.content.replace(/\s+/g, " ").slice(0, 240);
+    const rawContent = message.content.replace(/\s+/g, " ").slice(0, 240);
+    const content = message.role === "assistant" ? sanitizeAssistantMessage(rawContent) : rawContent;
     lines.push(`${message.role === "user" ? "Customer" : "Assistant"}: ${content}`);
   });
   return lines.join("\n").slice(0, 2500);
@@ -209,12 +243,28 @@ const buildServiceReply = (serviceInfo, serviceId) => {
   return `${serviceInfo.name}: ${detail} ${question}`;
 };
 
-const getSalesAssistantReply = async (conversation, { ProductModel = Product, items = [] } = {}) => {
+const getSalesAssistantReply = async (conversation, {
+  ProductModel = Product,
+  items = [],
+  lastOptions = {},
+  settings = {}
+} = {}) => {
+  const chatSettings = {
+    showPrices: settings.showPrices !== false,
+    showStockCount: settings.showStockCount === true
+  };
   const customerMessages = getRecentCustomerMessages(conversation);
   const latestMessage = customerMessages[customerMessages.length - 1]?.content || "";
   if (!latestMessage) throw new Error("A customer message is required.");
 
   const currentItems = await loadContextItems(ProductModel, items);
+  const previousCustomerMessage = customerMessages[customerMessages.length - 2]?.content || "";
+  const selectionMatch = latestMessage.trim().match(/^([1-6])[.)]?$/);
+  const selectionOption = selectionMatch ? lastOptions[selectionMatch[1]] : null;
+  const selectionProductId = selectionOption?.productId || "";
+  const selectedProductRecord = selectionProductId
+    ? await getProductById(ProductModel, selectionProductId)
+    : null;
   const latestMatches = await searchProducts(ProductModel, latestMessage);
   const serviceMessage = findService(latestMessage)
     ? { content: latestMessage }
@@ -245,6 +295,20 @@ const getSalesAssistantReply = async (conversation, { ProductModel = Product, it
     selectedItems = selectedItems.map((item) => ({ ...item, quantity: latestQuantity }));
   }
 
+  if (selectedProductRecord) {
+    const selectedProduct = {
+      productId: String(selectedProductRecord._id),
+      name: selectedProductRecord.name,
+      unitPriceNaira: getUnitPrice(selectedProductRecord),
+      stock: Math.max(0, Number(selectedProductRecord.stock) || 0),
+      quantity: 1
+    };
+    const additiveRequest = /\b(add|also|plus|with|include|bundle|combo)\b/i.test(previousCustomerMessage);
+    selectedItems = additiveRequest
+      ? [...currentItems.filter((item) => item.productId !== selectedProduct.productId), selectedProduct]
+      : [selectedProduct];
+  }
+
   const context = selectedItems.map(({ productId, quantity: itemQuantity }) => ({
     productId,
     quantity: itemQuantity
@@ -260,17 +324,74 @@ const getSalesAssistantReply = async (conversation, { ProductModel = Product, it
       quantity: item.quantity
     }));
   const handoffRequested = isHandoffRequest(latestMessage, conversation);
+  const loanRequest = customerMessages.slice(-4).some((message) => isLoanRequest(message.content));
+  const loanProgress = loanRequest && hasLoanProgress(latestMessage);
+
+  if (selectionMatch && Object.keys(lastOptions).length > 0 && !selectionOption) {
+    return {
+      reply: `Please choose one of the listed numbers (1–${Object.keys(lastOptions).length}) or send the product name.`,
+      handoff: null,
+      items: context,
+      lastOptions
+    };
+  }
+
+  if (selectionOption && !selectedProductRecord) {
+    return {
+      reply: "That option is no longer in the catalog. Please send the product name and I’ll check the current options.",
+      handoff: null,
+      items: context,
+      lastOptions: {}
+    };
+  }
+
+  if (selectedProductRecord) {
+    const selectedProduct = selectedItems.find((item) => item.productId === String(selectedProductRecord._id));
+    const price = chatSettings.showPrices
+      ? selectedProduct.unitPriceNaira === null ? " — price available on request / via agent" : ` (${formatNaira(selectedProduct.unitPriceNaira)})`
+      : " — price available on request / via agent";
+    return {
+      reply: `Got it — ${selectedProduct.name}${price}. Would you like to add it to your enquiry, check bundle or delivery options, or speak with a sales assistant?`,
+      handoff: null,
+      items: context,
+      lastOptions: {}
+    };
+  }
 
   if (isGreeting(latestMessage)) {
     return {
-      reply: "Hi. What product or service do you need? Send the model or a short description and I’ll check it.",
+      reply: "Hi. What product or service do you need? Send the model or a short description and I’ll help you check it.",
       handoff: null,
-      items: context
+      items: context,
+      lastOptions: {}
+    };
+  }
+
+  if (loanRequest && !loanProgress) {
+    return {
+      reply: "I can help get this ready for the team. What item or target budget are you considering, what upfront amount or repayment period works for you, and is it for personal, office, or POS/business use?",
+      handoff: null,
+      items: context,
+      lastOptions: {}
+    };
+  }
+
+  if (loanProgress) {
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, true);
+    return {
+      reply: "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary.",
+      handoff,
+      items: context,
+      lastOptions: {}
     };
   }
 
   if (serviceInfo && !handoffRequested) {
-    return { reply: buildServiceReply(serviceInfo, serviceId), handoff: null, items: context };
+    let reply = buildServiceReply(serviceInfo, serviceId);
+    if (!chatSettings.showPrices) {
+      reply = reply.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
+    }
+    return { reply, handoff: null, items: context, lastOptions: {} };
   }
 
   const selectionAlreadyContainsMatch = currentItems.some((item) =>
@@ -278,32 +399,46 @@ const getSalesAssistantReply = async (conversation, { ProductModel = Product, it
   );
   if (latestMatches.length > 1 && !selectionAlreadyContainsMatch && !serviceInfo) {
     return {
-      reply: `Which one are you looking for?\n${describeProducts(latestMatches, latestQuantity || 1)}\nReply with the model/name you want.`,
+      reply: `Which one are you looking for?\n${describeProducts(latestMatches, chatSettings, isAvailabilityRequest(latestMessage))}\nReply with the number or model/name you want.`,
       handoff: null,
-      items: context
+      items: context,
+      lastOptions: Object.fromEntries(latestMatches.map((product, index) => [
+        String(index + 1),
+        { productId: product.productId, name: product.name }
+      ]))
     };
   }
 
   if (handoffRequested) {
-    const handoff = buildHandoff(selectedItems, conversation, serviceInfo);
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest);
     return {
-      reply: "Okay. I’ve prepared your request with the product details and chat context. Choose a WhatsApp contact below to send it.",
+      reply: loanRequest
+        ? "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary."
+        : "Okay. I’ve prepared your request with the product details and chat context. Choose a WhatsApp contact below to send it.",
       handoff,
-      items: context
+      items: context,
+      lastOptions: {}
     };
   }
 
   if (serviceInfo) {
-    return { reply: buildServiceReply(serviceInfo, serviceId), handoff: null, items: context };
+    let reply = buildServiceReply(serviceInfo, serviceId);
+    if (!chatSettings.showPrices) {
+      reply = reply.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
+    }
+    return { reply, handoff: null, items: context, lastOptions: {} };
   }
 
   if (selectedItems.length > 1) {
-    const lines = describeProducts(selectedItems);
-    const total = currentBundle.totalNaira === null ? "" : `\nTotal: ${formatNaira(currentBundle.totalNaira)} (no bundle discount applied).`;
+    const lines = describeProducts(selectedItems, chatSettings, isAvailabilityRequest(latestMessage));
+    const total = !chatSettings.showPrices || currentBundle.totalNaira === null
+      ? ""
+      : `\nTotal: ${formatNaira(currentBundle.totalNaira)} (no bundle discount applied).`;
     return {
       reply: `${lines}${total}\nWant to add anything else, or should I prepare a WhatsApp summary?`,
       handoff: null,
-      items: context
+      items: context,
+      lastOptions: {}
     };
   }
 
@@ -311,22 +446,29 @@ const getSalesAssistantReply = async (conversation, { ProductModel = Product, it
     const product = selectedItems[0];
     if (product.unitPriceNaira === null) {
       return {
-        reply: `${product.name} is in the catalog, but its price isn’t listed. I can ask the team to confirm it. Want me to prepare a WhatsApp message?`,
+        reply: chatSettings.showPrices
+          ? `${product.name} is in the catalog, but its price isn’t listed. I can ask the team to confirm it. Want me to prepare a WhatsApp message?`
+          : `${product.name} — price available on request / via agent. Would you like me to connect you with the team?`,
         handoff: null,
-        items: context
+        items: context,
+        lastOptions: {}
       };
     }
 
     const total = formatNaira(product.unitPriceNaira * product.quantity);
-    const stockNote = product.stock === 0
-      ? "It’s currently listed as out of stock."
-      : product.quantity > product.stock
-        ? `The catalog shows ${product.stock} in stock; the team should confirm the quantity.`
-        : `The catalog shows ${product.stock} in stock.`;
+    const stockNote = chatSettings.showStockCount || isAvailabilityRequest(latestMessage)
+      ? chatSettings.showStockCount
+        ? product.stock === 0 ? "It’s currently out of stock." : `The catalog shows ${product.stock} in stock.`
+        : product.stock === 0 ? "It’s currently listed as out of stock." : "It’s currently listed as available."
+      : "";
+    const priceText = chatSettings.showPrices
+      ? `${formatNaira(product.unitPriceNaira)} each. ${product.quantity > 1 ? `${product.quantity} comes to ${total}. ` : ""}`
+      : "Price available on request / via agent. ";
     return {
-      reply: `${product.name} is ${formatNaira(product.unitPriceNaira)} each. ${product.quantity > 1 ? `${product.quantity} comes to ${total}. ` : ""}${stockNote} Want another quantity, or should I prepare a WhatsApp summary?`,
+      reply: `${product.name} — ${priceText}${stockNote ? `${stockNote} ` : ""}Would you like another quantity, bundle/delivery options, or a sales assistant?`,
       handoff: null,
-      items: context
+      items: context,
+      lastOptions: {}
     };
   }
 
@@ -334,18 +476,20 @@ const getSalesAssistantReply = async (conversation, { ProductModel = Product, it
     return {
       reply: "Delivery and pickup options depend on your area. Which city or area are you in? I can include it in a WhatsApp request for the team to confirm.",
       handoff: null,
-      items: context
+      items: context,
+      lastOptions: {}
     };
   }
 
   if (isGreeting(latestMessage) || /^(thanks|thank you|okay|ok)[!. ]*$/i.test(latestMessage.trim())) {
-    return { reply: "No problem. What product or service should I check for you?", handoff: null, items: context };
+    return { reply: "No problem. What product or service should I check for you?", handoff: null, items: context, lastOptions: {} };
   }
 
   return {
     reply: "Which product or service are you looking for? Send the model name if you know it. For example, if it’s a cartridge, tell me the printer model or cartridge code.",
     handoff: null,
-    items: context
+    items: context,
+    lastOptions: {}
   };
 };
 

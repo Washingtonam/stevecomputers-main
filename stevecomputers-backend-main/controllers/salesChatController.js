@@ -1,7 +1,8 @@
 const { getSalesAssistantReply } = require("../services/salesAssistantService");
+const StoreSetting = require("../models/StoreSetting");
 
 exports.chat = async (req, res) => {
-  const { messages, items = [] } = req.body || {};
+  const { messages, items = [], lastOptions = {} } = req.body || {};
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 20) {
     return res.status(400).json({ message: "Send between 1 and 20 chat messages." });
   }
@@ -28,8 +29,32 @@ exports.chat = async (req, res) => {
     return res.status(400).json({ message: "The current product list is invalid." });
   }
 
+  if (!lastOptions || typeof lastOptions !== "object" || Array.isArray(lastOptions)
+    || Object.keys(lastOptions).length > 6
+    || Object.entries(lastOptions).some(([number, option]) =>
+      !/^[1-6]$/.test(number)
+      || !option
+      || typeof option.productId !== "string"
+      || !/^[a-f\d]{24}$/i.test(option.productId)
+      || typeof option.name !== "string"
+      || !option.name.trim()
+      || option.name.length > 240
+    )) {
+    return res.status(400).json({ message: "The current product options are invalid." });
+  }
+
   try {
-    const result = await getSalesAssistantReply(messages, { items });
+    const storedSettings = await StoreSetting.findOne({ key: "storefront" })
+      .select("showPrices showStockCount")
+      .lean();
+    const result = await getSalesAssistantReply(messages, {
+      items,
+      lastOptions,
+      settings: {
+        showPrices: storedSettings?.showPrices ?? true,
+        showStockCount: storedSettings?.showStockCount ?? false
+      }
+    });
     res.json(result);
   } catch (error) {
     console.error("Sales assistant request failed", { code: error.code || error.name });
