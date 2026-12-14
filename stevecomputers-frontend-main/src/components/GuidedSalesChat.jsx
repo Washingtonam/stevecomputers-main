@@ -5,6 +5,7 @@ import useStoreSettings from "../hooks/useStoreSettings";
 import { apiUrl } from "../lib/api";
 import {
   buildWhatsAppUrl,
+  personalizeAgentMessage,
   TEAM_INQUIRY_PREFILL_KEY
 } from "../lib/salesChat";
 
@@ -13,9 +14,11 @@ const hotAgentPreferences = [
   { id: "mr-paul", name: "Mr. Paul", phone: "2348178257963" }
 ];
 
-const createWelcomeMessage = (product, agentName) => ({
+const createWelcomeMessage = (product, agentName, customMessage = "") => ({
   role: "assistant",
-  content: agentName
+  content: customMessage.trim()
+    ? customMessage.trim()
+    : agentName
     ? `You selected ${agentName}. I can help with your request and keep the context together. What would you like to do next?`
     : product
       ? `Hi! I can help check catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
@@ -25,8 +28,19 @@ const createWelcomeMessage = (product, agentName) => ({
 const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = null, onClose }) => {
   const agentRoster = useAgentRoster();
   const { settings, loading: settingsLoading } = useStoreSettings();
-  const selectedAgent = hotAgentPreferences.find((agent) => agent.id === initialAgent);
-  const hotAgents = hotAgentPreferences.map((preferred) => {
+  const configuredAgents = (settings.salesAssistantAgentIds || [])
+    .map((agentId) => agentRoster.find((agent) => String(agent._id || agent.id) === agentId))
+    .filter(Boolean)
+    .map((agent) => ({
+      id: String(agent._id || agent.id),
+      name: agent.name,
+      title: agent.title || "Customer support",
+      isOnline: Boolean(agent.isOnline),
+      phone: agent.phone || ""
+    }));
+  const hotAgents = configuredAgents.length
+    ? configuredAgents
+    : hotAgentPreferences.map((preferred) => {
     const profile = agentRoster.find((agent) =>
       agent.name.trim().toLowerCase() === preferred.name.toLowerCase()
     );
@@ -37,6 +51,8 @@ const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = 
       phone: profile?.phone || preferred.phone
     };
   });
+  const selectedAgent = hotAgents.find((agent) => agent.id === initialAgent)
+    || hotAgentPreferences.find((agent) => agent.id === initialAgent);
   const [messages, setMessages] = useState(() => {
     const previousMessages = Array.isArray(carryover?.messages) ? carryover.messages : [];
     if (!previousMessages.length) return [createWelcomeMessage(initialProduct, selectedAgent?.name)];
@@ -62,12 +78,19 @@ const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = 
 
   if (!open) return null;
 
+  const visibleMessages = !carryover?.messages?.length
+    && messages.length === 1
+    && messages[0].role === "assistant"
+    && (settings.salesAssistantWelcomeMessage?.trim() || selectedAgent?.name)
+    ? [createWelcomeMessage(initialProduct, selectedAgent?.name, settings.salesAssistantWelcomeMessage)]
+    : messages;
+
   const sendMessage = async (event) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text || sending) return;
 
-    const nextMessages = [...messages, { role: "user", content: text }];
+    const nextMessages = [...visibleMessages, { role: "user", content: text }];
     setMessages(nextMessages);
     setDraft("");
     setError("");
@@ -99,7 +122,7 @@ const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = 
 
   const handoffLink = (agent) => buildWhatsAppUrl(
     agent.phone || settings.whatsappPhone,
-    handoffMessage
+    personalizeAgentMessage(handoffMessage, agent.name)
   );
   const storeLink = buildWhatsAppUrl(settings.whatsappPhone, handoffMessage);
   const createCarryover = (agentId) => ({
@@ -139,7 +162,7 @@ const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = 
         </header>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 sm:p-6" aria-live="polite">
-          {messages.map((message, index) => (
+          {visibleMessages.map((message, index) => (
             <p
               key={`${message.role}-${index}`}
               className={`max-w-[90%] whitespace-pre-wrap rounded-2xl p-3 text-sm shadow-sm ${
@@ -228,6 +251,16 @@ const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = 
               rows={2}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Enter"
+                  || event.shiftKey
+                  || event.nativeEvent.isComposing
+                  || event.nativeEvent.keyCode === 229
+                ) return;
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }}
               placeholder="Ask a question or tell us what you need…"
               className="min-w-0 flex-1 resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-600"
             />

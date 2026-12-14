@@ -133,6 +133,7 @@ test("resolves a numbered selection from the previous product options", async ()
   assert.match(selection.reply, /How many are you looking for/);
   assert.match(selection.handoff, /Looking for: Wireless Mouse/);
   assert.match(selection.handoff, /Quantity: 1/);
+  assert.match(selection.handoff, /Price: ₦9,500 each/);
   assert.equal(selection.items[0].productId, products[6]._id);
   assert.deepEqual(selection.lastOptions, {});
 });
@@ -147,6 +148,7 @@ test("routes plain agent requests before repeating catalog replies and carries s
   assert.match(result.reply, /hot agents right now/);
   assert.match(result.handoff, /Looking for: HP 78A Toner Cartridge/);
   assert.match(result.handoff, /Quantity: 2/);
+  assert.match(result.handoff, /Price: ₦22,000 each \(total ₦44,000\)/);
   assert.equal(result.items[0].quantity, 2);
 
   const namedAgent = await getSalesAssistantReply(
@@ -393,4 +395,48 @@ test("returns a general clarification when no product is confirmed", async () =>
 
   assert.match(result.reply, /Which product or service are you looking for/);
   assert.doesNotMatch(result.reply, /₦/);
+});
+
+test("applies assistant pause, catalog, service, tone, and handoff-template settings", async () => {
+  const paused = await getSalesAssistantReply(
+    [{ role: "user", content: "I need a laptop" }],
+    { ProductModel, settings: { salesAssistantEnabled: false } }
+  );
+  assert.equal(paused.mode, "SALES_ASSISTANT_PAUSED");
+  assert.match(paused.reply, /assistant is paused/i);
+  assert.match(paused.handoff, /Request: I need a laptop/);
+
+  const catalogPaused = await getSalesAssistantReply(
+    [{ role: "user", content: "bizhub 163" }],
+    { ProductModel, settings: { salesAssistantProductsEnabled: false } }
+  );
+  assert.match(catalogPaused.reply, /product catalog is paused/i);
+  assert.match(catalogPaused.handoff, /looking for "bizhub 163"/);
+  assert.doesNotMatch(catalogPaused.handoff, /not listed in the catalog/);
+
+  const serviceDisabled = await getSalesAssistantReply(
+    [{ role: "user", content: "I need CCTV installation" }],
+    { ProductModel, settings: { salesAssistantServices: ["pos"] } }
+  );
+  assert.equal(serviceDisabled.mode, "SERVICE_TO_HOT_AGENTS");
+  assert.match(serviceDisabled.handoff, /Service: CCTV installation/);
+
+  const customized = await getSalesAssistantReply(
+    [{ role: "user", content: "HP 78A cartridge" }],
+    {
+      ProductModel,
+      settings: {
+        salesAssistantTone: "professional",
+        salesAssistantHandoffTemplate: "Hello team,\n{context}\nThank you."
+      }
+    }
+  );
+  assert.match(customized.handoff, /^Hello team,/);
+  assert.match(customized.handoff, /Price: ₦22,000 each/);
+
+  const professional = await getSalesAssistantReply([
+    { role: "user", content: "I need a loan for a computer." },
+    { role: "user", content: "I'm ready to proceed." }
+  ], { ProductModel, settings: { salesAssistantTone: "professional" } });
+  assert.match(professional.reply, /I will route this to a sales assistant/);
 });

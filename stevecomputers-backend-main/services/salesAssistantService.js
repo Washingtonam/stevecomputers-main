@@ -16,6 +16,7 @@ const serviceKeywords = [
   { id: "repairs", keywords: ["repair", "repairs", "broken", "not working", "fix my", "servicing"] },
   { id: "training", keywords: ["training", "computer lessons", "learn computers"] }
 ];
+const serviceIds = serviceKeywords.map(({ id }) => id);
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const formatNaira = (price) => `₦${new Intl.NumberFormat("en-NG", { maximumFractionDigits: 0 }).format(price)}`;
@@ -136,9 +137,11 @@ const loadContextItems = async (ProductModel, items) => {
     }));
 };
 
-const findService = (text) => {
+const findService = (text, enabledServices = serviceIds) => {
   const normalized = text.toLowerCase();
-  return serviceKeywords.find(({ keywords }) => keywords.some((keyword) => normalized.includes(keyword)))?.id || "";
+  return serviceKeywords.find(({ id, keywords }) =>
+    enabledServices.includes(id) && keywords.some((keyword) => normalized.includes(keyword))
+  )?.id || "";
 };
 
 const extractQuantity = (text) => {
@@ -210,7 +213,9 @@ const formatWhatsAppMessage = ({
   serviceInfo = null,
   unmatchedQuery = "",
   loanRequest = false,
-  conversation = []
+  conversation = [],
+  settings = {},
+  requestNote = ""
 }) => {
   const budgetNotes = loanRequest
     ? getRecentCustomerMessages(conversation)
@@ -220,18 +225,47 @@ const formatWhatsAppMessage = ({
       .join("; ")
       .slice(0, 400)
     : "";
-  const requestedProducts = items.flatMap((item) => [
-    `- Looking for: ${String(item.name || "product").slice(0, 120)}`,
-    `- Quantity: ${item.quantity}`
-  ]);
+  const requestedProducts = items.flatMap((item) => {
+    const quantity = Number(item.quantity) || 1;
+    const line = [
+      `- Looking for: ${String(item.name || "product").slice(0, 120)}`,
+      `- Quantity: ${quantity}`
+    ];
+    if (settings.showPrices !== false && Number.isFinite(item.unitPriceNaira) && item.unitPriceNaira > 0) {
+      const lineTotal = item.unitPriceNaira * quantity;
+      line.push(`- Price: ${formatNaira(item.unitPriceNaira)} each${quantity > 1 ? ` (total ${formatNaira(lineTotal)})` : ""}`);
+    }
+    return line;
+  });
   const context = [
     ...(unmatchedQuery ? [`- Also looking for: ${unmatchedQuery}`] : []),
     ...requestedProducts,
     ...(serviceInfo ? [`- Service: ${serviceInfo.name}`] : []),
-    ...(budgetNotes ? [`- Budget / plan: ${budgetNotes}`] : [])
+    ...(budgetNotes ? [`- Budget / plan: ${budgetNotes}`] : []),
+    ...(requestNote ? [`- Request: ${requestNote.slice(0, 300)}`] : [])
   ];
 
-  if (unmatchedQuery && !requestedProducts.length && !serviceInfo && !budgetNotes) {
+  const template = String(settings.salesAssistantHandoffTemplate || "").trim();
+  if (template) {
+    const populatedContext = context.length
+      ? context.join("\n")
+      : "- Please help check availability and prices.";
+    return template.replace(/\{context\}/g, populatedContext)
+      .replace(/\n[ \t]*\n(?:[ \t]*\n)*/g, "\n")
+      .trim()
+      .slice(0, 900);
+  }
+  if (
+    unmatchedQuery
+    && !requestedProducts.length
+    && !serviceInfo
+    && !budgetNotes
+    && !requestNote
+    && settings.salesAssistantProductsEnabled === false
+  ) {
+    return `Hello Steve Computer Warehouse, I'm looking for "${unmatchedQuery}". Could you check availability, pricing, or sourcing options for me?`;
+  }
+  if (unmatchedQuery && !requestedProducts.length && !serviceInfo && !budgetNotes && !requestNote) {
     return `Hello Steve Computer Warehouse, I'm looking for "${unmatchedQuery}" (not listed in the catalog). Could you check availability, pricing, or sourcing options for me?`;
   }
   if (!context.length) {
@@ -240,8 +274,20 @@ const formatWhatsAppMessage = ({
   return `Hello Steve Computer Warehouse, could you help with this request?\n${context.join("\n")}\nPlease check availability and the next steps for me.`.slice(0, 900);
 };
 
-const buildHandoff = (items, conversation, serviceInfo, loanRequest = false, unmatchedQuery = "") =>
-  formatWhatsAppMessage({ items, conversation, serviceInfo, loanRequest, unmatchedQuery });
+const buildHandoff = (items, conversation, serviceInfo, {
+  loanRequest = false,
+  unmatchedQuery = "",
+  settings = {},
+  requestNote = ""
+} = {}) => formatWhatsAppMessage({
+  items,
+  conversation,
+  serviceInfo,
+  loanRequest,
+  unmatchedQuery,
+  settings,
+  requestNote
+});
 
 const buildServiceReply = (serviceInfo, serviceId) => {
   const detail = serviceInfo.details.join(" ");
@@ -255,7 +301,7 @@ const buildServiceReply = (serviceInfo, serviceId) => {
   return `${serviceInfo.name}: ${detail} ${question}`;
 };
 
-const getSalesAssistantReply = async (conversation, {
+const buildSalesAssistantReply = async (conversation, {
   ProductModel = Product,
   items = [],
   lastOptions = {},
@@ -269,14 +315,44 @@ const getSalesAssistantReply = async (conversation, {
   const latestMessage = customerMessages[customerMessages.length - 1]?.content || "";
   if (!latestMessage) throw new Error("A customer message is required.");
 
-  const currentItems = await loadContextItems(ProductModel, items);
+  const enabledServices = Array.isArray(settings.salesAssistantServices)
+    ? settings.salesAssistantServices
+    : serviceIds;
+  const currentItems = settings.salesAssistantProductsEnabled === false
+    ? []
+    : await loadContextItems(ProductModel, items);
   const currentContext = currentItems.map(({ productId, quantity }) => ({ productId, quantity }));
   const loanRequest = customerMessages.slice(-4).some((message) => isLoanRequest(message.content));
+  if (settings.salesAssistantEnabled === false) {
+    return {
+      mode: "SALES_ASSISTANT_PAUSED",
+      reply: "Our automated sales assistant is paused right now. You can still send this request directly to our team using the options below.",
+      handoff: formatWhatsAppMessage({
+        conversation,
+        settings,
+        requestNote: latestMessage
+      }),
+      items: [],
+      lastOptions: {}
+    };
+  }
   if (isAgentHandoffRequest(latestMessage)) {
     return {
       mode: "HOT_AGENT_HANDOFF",
       reply: "Here are our hot agents right now. Choose live chat or WhatsApp below; your item, quantity, and recent conversation will carry over.",
-      handoff: buildHandoff(currentItems, conversation, null, loanRequest),
+      handoff: buildHandoff(currentItems, conversation, null, { loanRequest, settings }),
+      items: currentContext,
+      lastOptions: {}
+    };
+  }
+
+  const requestedServiceId = findService(latestMessage);
+  if (requestedServiceId && !enabledServices.includes(requestedServiceId)) {
+    const disabledService = getServiceInfo(requestedServiceId);
+    return {
+      mode: "SERVICE_TO_HOT_AGENTS",
+      reply: `Our automated assistant doesn't currently provide ${disabledService.name} details. I’ll route your request to the team for help.`,
+      handoff: buildHandoff([], conversation, disabledService, { settings, requestNote: latestMessage }),
       items: currentContext,
       lastOptions: {}
     };
@@ -286,15 +362,17 @@ const getSalesAssistantReply = async (conversation, {
   const selectionMatch = latestMessage.trim().match(/^([1-6])[.)]?$/);
   const selectionOption = selectionMatch ? lastOptions[selectionMatch[1]] : null;
   const selectionProductId = selectionOption?.productId || "";
-  const selectedProductRecord = selectionProductId
+  const selectedProductRecord = selectionProductId && settings.salesAssistantProductsEnabled !== false
     ? await getProductById(ProductModel, selectionProductId)
     : null;
-  const latestMatches = await searchProducts(ProductModel, latestMessage);
+  const latestMatches = settings.salesAssistantProductsEnabled === false
+    ? []
+    : await searchProducts(ProductModel, latestMessage);
   const serviceMessage = findService(latestMessage)
     ? { content: latestMessage }
     : latestMatches.length
       ? null
-      : [...customerMessages].reverse().find((message) => findService(message.content));
+      : [...customerMessages].reverse().find((message) => findService(message.content, enabledServices));
   const serviceId = serviceMessage ? findService(serviceMessage.content) : "";
   const serviceInfo = serviceId ? getServiceInfo(serviceId) : null;
   const handoffRequested = isHandoffRequest(latestMessage, conversation);
@@ -314,13 +392,19 @@ const getSalesAssistantReply = async (conversation, {
     const unmatchedQuery = extractCatalogQuery(latestMessage);
     return {
       mode: "UNMATCHED_TO_HOT_AGENTS",
-      reply: `I didn’t find a direct catalog listing or price for "${unmatchedQuery}" right now. I’ll connect you with our hot agents to check availability, pricing, or sourcing. Your exact model will be included in the message.`,
-      handoff: buildHandoff(currentItems, conversation, null, loanRequest, unmatchedQuery),
+      reply: settings.salesAssistantProductsEnabled === false
+        ? `The automated product catalog is paused, so I can’t check "${unmatchedQuery}" here. I’ll connect you with our hot agents to check availability, pricing, or sourcing.`
+        : `I didn’t find a direct catalog listing or price for "${unmatchedQuery}" right now. I’ll connect you with our hot agents to check availability, pricing, or sourcing. Your exact model will be included in the message.`,
+      handoff: buildHandoff(currentItems, conversation, null, {
+        loanRequest,
+        unmatchedQuery,
+        settings
+      }),
       items: currentContext,
       lastOptions: {}
     };
   }
-  const previousMatches = latestMatches.length
+  const previousMatches = latestMatches.length || settings.salesAssistantProductsEnabled === false
     ? []
     : await findRecentProducts(ProductModel, customerMessages.slice(0, -1));
   let selectedItems = currentItems;
@@ -396,7 +480,7 @@ const getSalesAssistantReply = async (conversation, {
       : " — price available on request / via agent";
     return {
       reply: `Got it — ${selectedProduct.name}${price}. How many are you looking for? You can reach a hot agent using the actions below.`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -421,7 +505,7 @@ const getSalesAssistantReply = async (conversation, {
   }
 
   if (loanProgress) {
-    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, true);
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest: true, settings });
     return {
       reply: "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary.",
       handoff,
@@ -437,7 +521,7 @@ const getSalesAssistantReply = async (conversation, {
     }
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -459,7 +543,7 @@ const getSalesAssistantReply = async (conversation, {
   }
 
   if (handoffRequested) {
-    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, loanRequest);
+    const handoff = buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings });
     return {
       reply: loanRequest
         ? "Thanks — I’ve captured your loan/budget figures and context. I’ll route this to a sales assistant now so they can confirm suitable options and eligibility. Choose a WhatsApp contact below to send the summary."
@@ -477,7 +561,7 @@ const getSalesAssistantReply = async (conversation, {
     }
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -493,7 +577,7 @@ const getSalesAssistantReply = async (conversation, {
         : "I can check a bundle with this item. What else would you like included?";
     return {
       reply,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -506,7 +590,7 @@ const getSalesAssistantReply = async (conversation, {
       : `\nTotal: ${formatNaira(currentBundle.totalNaira)} (no bundle discount applied).`;
     return {
       reply: `${lines}${total}\nWould you like to adjust quantities or have the team arrange this bundle?`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -519,7 +603,7 @@ const getSalesAssistantReply = async (conversation, {
         reply: chatSettings.showPrices
           ? `I found ${product.name} in the catalog, but there’s no listed price right now. Our hot agents can confirm pricing and availability using the actions below.`
           : `I found ${product.name} in the catalog. Price is available on request; our hot agents can confirm pricing and availability using the actions below.`,
-        handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+        handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
         items: context,
         lastOptions: {}
       };
@@ -538,7 +622,7 @@ const getSalesAssistantReply = async (conversation, {
       : "Price available on request / via agent. ";
     return {
       reply: `${product.name} — ${priceText}${stockNote ? `${stockNote} ` : ""}${product.quantity > 1 ? "Ready to order? The hot-agent actions are below." : "How many are you looking for? The hot-agent actions are below."}`,
-      handoff: buildHandoff(selectedItems, conversation, serviceInfo, loanRequest),
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, { loanRequest, settings }),
       items: context,
       lastOptions: {}
     };
@@ -562,6 +646,23 @@ const getSalesAssistantReply = async (conversation, {
     handoff: null,
     items: context,
     lastOptions: {}
+  };
+};
+
+const applyAssistantTone = (reply, tone) => tone === "professional"
+  ? reply
+    .replace(/\bHi\./g, "Hello.")
+    .replace(/\bGot it —/g, "Understood —")
+    .replace(/\bI’ll\b/g, "I will")
+    .replace(/\bI’ve\b/g, "I have")
+    .replace(/\bIt’s\b/g, "It is")
+  : reply;
+
+const getSalesAssistantReply = async (conversation, options = {}) => {
+  const result = await buildSalesAssistantReply(conversation, options);
+  return {
+    ...result,
+    reply: applyAssistantTone(result.reply, options.settings?.salesAssistantTone)
   };
 };
 

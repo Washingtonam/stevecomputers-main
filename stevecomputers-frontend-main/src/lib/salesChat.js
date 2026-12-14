@@ -16,3 +16,11 @@ export const buildWhatsAppUrl = (phone, message) => {
   const digits = toWhatsAppDigits(phone);
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : "";
 };
+
+export const personalizeAgentMessage = (message, agentName) => {
+  const content = String(message || "").trim();
+  const request = content.replace(/^Hello Steve Computer Warehouse,\s*/i, "");
+  return agentName
+    ? `Hello ${agentName}, ${request || "I'd like help with this request."}`
+    : content;
+};

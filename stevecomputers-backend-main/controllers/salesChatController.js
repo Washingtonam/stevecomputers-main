@@ -45,16 +45,20 @@ exports.chat = async (req, res) => {
 
   try {
     const storedSettings = await StoreSetting.findOne({ key: "storefront" })
-      .select("showPrices showStockCount")
+      .select("showPrices showStockCount salesAssistantEnabled salesAssistantProductsEnabled salesAssistantServices salesAssistantAgentIds salesAssistantWelcomeMessage salesAssistantTone salesAssistantHandoffTemplate")
       .lean();
     const result = await getSalesAssistantReply(messages, {
       items,
       lastOptions,
-      settings: {
-        showPrices: storedSettings?.showPrices ?? true,
-        showStockCount: storedSettings?.showStockCount ?? false
-      }
+      settings: storedSettings || {}
     });
+    const increments = { salesAssistantUsageCount: 1 };
+    if (result.handoff) increments.salesAssistantHandoffCount = 1;
+    await StoreSetting.findOneAndUpdate(
+      { key: "storefront" },
+      { $inc: increments },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
     res.json(result);
   } catch (error) {
     console.error("Sales assistant request failed", { code: error.code || error.name });

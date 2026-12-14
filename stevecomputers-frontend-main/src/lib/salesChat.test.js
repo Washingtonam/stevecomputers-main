@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   availableAgentsFirst,
   buildWhatsAppUrl,
+  personalizeAgentMessage,
   toWhatsAppDigits
 } from "./salesChat.js";
 
@@ -25,4 +26,15 @@ test("normalizes Nigerian contact numbers and encodes a full handoff summary", (
     `https://wa.me/2348012345678?text=${encodeURIComponent(summary)}`
   );
   assert.equal(buildWhatsAppUrl("", summary), "");
+});
+
+test("addresses an agent by name in their WhatsApp message", () => {
+  assert.equal(
+    personalizeAgentMessage(
+      'Hello Steve Computer Warehouse, I\'m looking for "bizhub".',
+      "Madam Steve"
+    ),
+    'Hello Madam Steve, I\'m looking for "bizhub".'
+  );
+  assert.equal(personalizeAgentMessage("", "Mr. Paul"), "Hello Mr. Paul, I'd like help with this request.");
 });
