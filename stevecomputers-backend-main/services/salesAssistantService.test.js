@@ -123,9 +123,51 @@ test("resolves a numbered selection from the previous product options", async ()
 
   assert.deepEqual(Object.keys(options.lastOptions), ["1", "2", "3"]);
   assert.match(selection.reply, /Got it — Wireless Mouse \(₦9,500\)/);
-  assert.match(selection.reply, /bundle or delivery options/);
+  assert.match(selection.reply, /How many are you looking for/);
+  assert.match(selection.handoff, /Wireless Mouse x1/);
   assert.equal(selection.items[0].productId, products[6]._id);
   assert.deepEqual(selection.lastOptions, {});
+});
+
+test("routes plain agent requests before repeating catalog replies and carries selected items", async () => {
+  const result = await getSalesAssistantReply(
+    [{ role: "user", content: "sales assistant" }],
+    { ProductModel, items: [{ productId: products[0]._id, quantity: 2 }] }
+  );
+
+  assert.equal(result.mode, "HOT_AGENT_HANDOFF");
+  assert.match(result.reply, /hot agents right now/);
+  assert.match(result.handoff, /HP 78A Toner Cartridge x2/);
+  assert.equal(result.items[0].quantity, 2);
+
+  const namedAgent = await getSalesAssistantReply(
+    [{ role: "user", content: "Chat with Madam Steve" }],
+    { ProductModel }
+  );
+  assert.equal(namedAgent.mode, "HOT_AGENT_HANDOFF");
+});
+
+test("asks only for quantity after confirming a product and handles bundle/delivery requests", async () => {
+  const quote = await getSalesAssistantReply(
+    [{ role: "user", content: "HP 78A cartridge" }],
+    { ProductModel }
+  );
+  const quantity = await getSalesAssistantReply([
+    { role: "user", content: "HP 78A cartridge" },
+    { role: "assistant", content: quote.reply },
+    { role: "user", content: "2" }
+  ], { ProductModel, items: quote.items });
+  const options = await getSalesAssistantReply([
+    { role: "user", content: "HP 78A cartridge" },
+    { role: "assistant", content: quote.reply },
+    { role: "user", content: "bundle/delivery options" }
+  ], { ProductModel, items: quote.items });
+
+  assert.match(quote.reply, /How many are you looking for\?/);
+  assert.doesNotMatch(quote.reply, /another quantity|bundle\/delivery options/);
+  assert.match(quantity.reply, /2 × ₦22,000 each = ₦44,000/);
+  assert.match(options.reply, /Which area should we deliver to/);
+  assert.match(options.handoff, /HP 78A Toner Cartridge x1/);
 });
 
 test("only states qualitative availability unless stock counts are enabled", async () => {
@@ -167,7 +209,7 @@ test("keeps a product in context and recalculates quantity changes", async () =>
     { role: "user", content: "2 instead of 1" }
   ], { ProductModel, items: initial.items });
 
-  assert.match(updated.reply, /2 comes to ₦44,000/);
+  assert.match(updated.reply, /2 × ₦22,000 each = ₦44,000/);
   assert.equal(updated.items[0].quantity, 2);
 });
 
@@ -187,18 +229,18 @@ test("adds a catalog product to the existing selection and calculates a bundle t
   assert.match(bundle.reply, /no bundle discount/);
 });
 
-test("prepares a WhatsApp handoff only after the customer confirms", async () => {
+test("prepares a handoff after the customer asks to speak with an agent", async () => {
   const quote = await getSalesAssistantReply(
     [{ role: "user", content: "HP 78A cartridge" }],
     { ProductModel }
   );
   const confirmation = await getSalesAssistantReply([
     { role: "user", content: "HP 78A cartridge" },
-    { role: "assistant", content: quote.reply },
-    { role: "user", content: "Yes" }
+    { role: "assistant", content: `${quote.reply} Should I prepare a WhatsApp summary?` },
+    { role: "user", content: "speak with a sales assistant" }
   ], { ProductModel, items: quote.items });
 
-  assert.match(confirmation.reply, /prepared your request/);
+  assert.match(confirmation.reply, /hot agents right now/);
   assert.match(confirmation.handoff, /HP 78A Toner Cartridge x1/);
   assert.match(confirmation.handoff, /Recent conversation:/);
 });
@@ -239,7 +281,7 @@ test("keeps earlier quoted prices out of WhatsApp summaries when prices are hidd
     { role: "user", content: "Talk to Madam Steve" }
   ], { ProductModel, settings: { showPrices: false } });
 
-  assert.match(result.reply, /prepared your request/);
+  assert.match(result.reply, /hot agents right now/);
   assert.doesNotMatch(result.handoff, /₦22,000/);
   assert.doesNotMatch(result.handoff, /4 in stock/);
 });

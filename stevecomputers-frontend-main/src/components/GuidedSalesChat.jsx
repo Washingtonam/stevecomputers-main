@@ -1,24 +1,57 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import useAgentRoster from "../hooks/useAgentRoster";
 import useStoreSettings from "../hooks/useStoreSettings";
 import { apiUrl } from "../lib/api";
-import { availableAgentsFirst, buildWhatsAppUrl } from "../lib/salesChat";
+import {
+  buildWhatsAppUrl,
+  TEAM_INQUIRY_PREFILL_KEY
+} from "../lib/salesChat";
 
-const createWelcomeMessage = (product) => ({
+const hotAgentPreferences = [
+  { id: "madam-steve", name: "Madam Steve", phone: "2348063215473" },
+  { id: "mr-paul", name: "Mr. Paul", phone: "2348178257963" }
+];
+
+const createWelcomeMessage = (product, agentName) => ({
   role: "assistant",
-  content: product
-    ? `Hi! I can help check catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
-    : "Hi! Ask me about products, bundles, or our POS, CCTV, repair, and training services. I’ll check the catalog and guide you to the right next step."
+  content: agentName
+    ? `You selected ${agentName}. I can help with your request and keep the context together. What would you like to do next?`
+    : product
+      ? `Hi! I can help check catalog details for ${product}, compare options, or answer questions about our services. What would you like to know?`
+      : "Hi! Ask me about products, bundles, or our POS, CCTV, repair, and training services. I’ll check the catalog and guide you to the right next step."
 });
 
-const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
-  const agents = availableAgentsFirst(useAgentRoster());
+const GuidedSalesChat = ({ open, initialProduct, initialAgent = "", carryover = null, onClose }) => {
+  const agentRoster = useAgentRoster();
   const { settings, loading: settingsLoading } = useStoreSettings();
-  const [messages, setMessages] = useState(() => [createWelcomeMessage(initialProduct)]);
-  const [items, setItems] = useState([]);
-  const [lastOptions, setLastOptions] = useState({});
+  const selectedAgent = hotAgentPreferences.find((agent) => agent.id === initialAgent);
+  const hotAgents = hotAgentPreferences.map((preferred) => {
+    const profile = agentRoster.find((agent) =>
+      agent.name.trim().toLowerCase() === preferred.name.toLowerCase()
+    );
+    return {
+      ...preferred,
+      title: profile?.title || "Customer support",
+      isOnline: Boolean(profile?.isOnline),
+      phone: profile?.phone || preferred.phone
+    };
+  });
+  const [messages, setMessages] = useState(() => {
+    const previousMessages = Array.isArray(carryover?.messages) ? carryover.messages : [];
+    if (!previousMessages.length) return [createWelcomeMessage(initialProduct, selectedAgent?.name)];
+    return [
+      ...previousMessages.slice(-18),
+      {
+        role: "assistant",
+        content: `Your request is carried over${selectedAgent ? ` for ${selectedAgent.name}` : ""}. Continue here, or use the agent actions below.`
+      }
+    ];
+  });
+  const [items, setItems] = useState(() => Array.isArray(carryover?.items) ? carryover.items : []);
+  const [lastOptions, setLastOptions] = useState(() => carryover?.lastOptions || {});
   const [draft, setDraft] = useState(initialProduct ? `I'm interested in ${initialProduct}. ` : "");
-  const [handoffMessage, setHandoffMessage] = useState("");
+  const [handoffMessage, setHandoffMessage] = useState(() => carryover?.summary || "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const messageEndRef = useRef(null);
@@ -65,10 +98,24 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
   };
 
   const handoffLink = (agent) => buildWhatsAppUrl(
-    agent?.phone || settings.whatsappPhone,
+    agent.phone || settings.whatsappPhone,
     handoffMessage
   );
   const storeLink = buildWhatsAppUrl(settings.whatsappPhone, handoffMessage);
+  const createCarryover = (agentId) => ({
+    messages,
+    items,
+    lastOptions,
+    summary: handoffMessage,
+    activeAgent: agentId
+  });
+  const saveTeamInquiry = () => {
+    try {
+      sessionStorage.setItem(TEAM_INQUIRY_PREFILL_KEY, handoffMessage);
+    } catch (storageError) {
+      console.error("Unable to preserve sales chat context for team enquiry", storageError);
+    }
+  };
   const fallbackTranscript = messages
     .slice(-8)
     .map((message) => `${message.role === "user" ? "Customer" : "Assistant"}: ${message.content}`)
@@ -86,7 +133,7 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
         <header className="flex items-start justify-between gap-4 bg-slate-950 px-5 py-5 text-white sm:px-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">Steve Computers · Sales assistant</p>
-            <h2 id="guided-chat-title" className="mt-1 text-xl font-bold">How can I help?</h2>
+            <h2 id="guided-chat-title" className="mt-1 text-xl font-bold">{selectedAgent ? `Continue with ${selectedAgent.name}` : "How can I help?"}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close chat" className="rounded-full px-2 py-1 text-2xl leading-none text-slate-300 hover:bg-white/10 hover:text-white">×</button>
         </header>
@@ -120,28 +167,54 @@ const GuidedSalesChat = ({ open, initialProduct, onClose }) => {
 
         {handoffMessage && (
           <div className="space-y-2 border-t border-slate-200 bg-white p-4 sm:px-5">
-            <p className="text-sm font-semibold text-slate-800">Your summary is ready. Choose a WhatsApp contact to send it:</p>
-            {agents.map((agent) => (
-              handoffLink(agent) && (
-                <a key={agent._id} href={handoffLink(agent)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 transition hover:border-emerald-400 hover:bg-emerald-50">
-                  <span>
-                    <span className="block font-semibold text-slate-900">{agent.name}</span>
-                    <span className="text-xs text-slate-500">{agent.isHot ? "Hot agent · first in line" : agent.title || "Customer support"} · Online</span>
+            <p className="text-sm font-semibold text-slate-800">Hot agents — choose live chat or WhatsApp. Your request is included:</p>
+            {hotAgents.map((agent) => (
+              <article key={agent.id} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-slate-900">{agent.name}</p>
+                    <p className="text-xs text-slate-500">{agent.title} · Hot agent</p>
+                  </div>
+                  <span className={`text-xs font-semibold ${agent.isOnline ? "text-emerald-700" : "text-slate-500"}`}>
+                    {agent.isOnline ? "Online now" : "WhatsApp available"}
                   </span>
-                  <span className="shrink-0 text-sm font-semibold text-emerald-700">Send on WhatsApp →</span>
-                </a>
-              )
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <Link
+                    to={`/?salesChat=1&newSession=1&agent=${agent.id}`}
+                    state={{ salesChatCarryover: createCarryover(agent.id) }}
+                    className="rounded-lg bg-emerald-600 px-3 py-2.5 text-center text-xs font-bold text-white transition hover:bg-emerald-700"
+                  >
+                    Chat with {agent.name}
+                  </Link>
+                  <a
+                    href={handoffLink(agent)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-emerald-200 px-3 py-2.5 text-center text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50"
+                  >
+                    Send WhatsApp message to {agent.name}
+                  </a>
+                </div>
+              </article>
             ))}
-            {storeLink ? (
-              <a href={storeLink} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700">
-                {agents.length ? "Send to the store instead" : "Send to the store on WhatsApp"}
+            <a
+              href="/?teamInquiry=1#inquiry"
+              onClick={saveTeamInquiry}
+              className="block rounded-xl bg-slate-950 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Message the whole online team · Madam Steve, Mr. Paul, Mr. Washington
+            </a>
+            {storeLink && (
+              <a href={storeLink} target="_blank" rel="noopener noreferrer" className="block text-center text-xs font-semibold text-emerald-700 hover:text-emerald-900">
+                Send the summary to the store WhatsApp
               </a>
-            ) : settingsLoading ? (
-              <p className="text-sm text-slate-500">Loading store contact…</p>
-            ) : (
-              <p role="alert" className="text-sm text-rose-700">The store WhatsApp number is unavailable. Please try again later.</p>
             )}
-            <p className="text-xs text-slate-500">Nothing is sent until you choose a contact and confirm in WhatsApp.</p>
+            {settingsLoading && <p className="text-sm text-slate-500">Loading store contact…</p>}
+            {!storeLink && !settingsLoading && hotAgents.every((agent) => !agent.phone) && (
+              <p role="alert" className="text-sm text-rose-700">No agent WhatsApp contact is available. Please message the online team.</p>
+            )}
+            <p className="text-xs text-slate-500">WhatsApp opens with your summary; live-chat and team actions keep the context attached.</p>
           </div>
         )}
 

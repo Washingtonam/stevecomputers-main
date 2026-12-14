@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../lib/api";
 import { formatNaira } from "../lib/currency";
-import { toWhatsAppDigits } from "../lib/salesChat";
+import { TEAM_INQUIRY_PREFILL_KEY, toWhatsAppDigits } from "../lib/salesChat";
 import toast from "react-hot-toast";
 import CustomerConversation from "../components/CustomerConversation";
 import { clearInquiryAccess, getInquiryAccess, saveInquiryAccess } from "../lib/inquiryAccess";
@@ -14,11 +14,21 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [sendingInquiry, setSendingInquiry] = useState(false);
   const [inquiryAccess, setInquiryAccess] = useState(getInquiryAccess);
-  const [inquiry, setInquiry] = useState({ name: "", phone: "", email: "", type: "message", message: "" });
+  const [inquiry, setInquiry] = useState(() => {
+    const shouldPrefill = new URLSearchParams(window.location.search).get("teamInquiry") === "1";
+    const message = shouldPrefill ? sessionStorage.getItem(TEAM_INQUIRY_PREFILL_KEY) || "" : "";
+    return { name: "", phone: "", email: "", type: "message", message };
+  });
   const [index, setIndex] = useState(0);
   const [pause, setPause] = useState(false);
 
   const touchStartX = useRef(0);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("teamInquiry") === "1") {
+      sessionStorage.removeItem(TEAM_INQUIRY_PREFILL_KEY);
+    }
+  }, []);
 
   const fetchProducts = useCallback(async () => {
     try {

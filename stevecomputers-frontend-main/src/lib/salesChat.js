@@ -1,3 +1,5 @@
+export const TEAM_INQUIRY_PREFILL_KEY = "scw-team-inquiry-prefill";
+
 export const availableAgentsFirst = (agents) =>
   agents
     .filter((agent) => agent.isActive && agent.isOnline)

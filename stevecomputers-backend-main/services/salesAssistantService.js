@@ -144,6 +144,7 @@ const findService = (text) => {
 const extractQuantity = (text) => {
   const value = String(text || "").toLowerCase();
   const patterns = [
+    /^\s*(\d{1,3})\s*$/,
     /\b(\d{1,3})\s+instead(?:\s+of\s+\d{1,3})?\b/,
     /\b(?:qty|quantity|need|want|make it|change to|for)\s+(\d{1,3})\b/,
     /\b(\d{1,3})\s*(?:units?|pieces|pcs|items)\b/
@@ -167,8 +168,11 @@ const isHandoffRequest = (text, conversation) => {
     && /(prepare a WhatsApp summary|sales assistant|WhatsApp contact)/i.test(previousAssistant);
   return explicitRequest || confirmation;
 };
+const isAgentHandoffRequest = (text) => /\b(agent|agents|sales assistant|human|representative|rep|talk to someone|speak (?:to|with)|chat with (?:a person|someone)|customer care|support|talk to (?:the )?team|speak to (?:the )?team|madam steve|mr\.?\s*paul|mr\.?\s*washington|jerry)\b/i.test(text);
 const isGreeting = (text) => /^(hi|hello|hey|good morning|good afternoon|good evening)[!. ]*$/i.test(text.trim());
 const isAvailabilityRequest = (text) => /\b(available|availability|in stock|stock|inventory)\b/i.test(text);
+const isBundleRequest = (text) => /\b(bundle|bundles|combo|combination)\b/i.test(text);
+const isDeliveryRequest = (text) => /\b(delivery|deliver|pickup|pick up)\b/i.test(text);
 const isLoanRequest = (text) => /\b(loan|finance|financing|installments?|repayment|monthly payments?|qualif(?:y|ication)|borrow|credit)\b/i.test(text);
 const hasLoanProgress = (text) => /\d/.test(text)
   || /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|naira)\b/i.test(text)
@@ -258,6 +262,18 @@ const getSalesAssistantReply = async (conversation, {
   if (!latestMessage) throw new Error("A customer message is required.");
 
   const currentItems = await loadContextItems(ProductModel, items);
+  const currentContext = currentItems.map(({ productId, quantity }) => ({ productId, quantity }));
+  const loanRequest = customerMessages.slice(-4).some((message) => isLoanRequest(message.content));
+  if (isAgentHandoffRequest(latestMessage)) {
+    return {
+      mode: "HOT_AGENT_HANDOFF",
+      reply: "Here are our hot agents right now. Choose live chat or WhatsApp below; your item, quantity, and recent conversation will carry over.",
+      handoff: buildHandoff(currentItems, conversation, null, chatSettings, loanRequest),
+      items: currentContext,
+      lastOptions: {}
+    };
+  }
+
   const previousCustomerMessage = customerMessages[customerMessages.length - 2]?.content || "";
   const selectionMatch = latestMessage.trim().match(/^([1-6])[.)]?$/);
   const selectionOption = selectionMatch ? lastOptions[selectionMatch[1]] : null;
@@ -324,7 +340,6 @@ const getSalesAssistantReply = async (conversation, {
       quantity: item.quantity
     }));
   const handoffRequested = isHandoffRequest(latestMessage, conversation);
-  const loanRequest = customerMessages.slice(-4).some((message) => isLoanRequest(message.content));
   const loanProgress = loanRequest && hasLoanProgress(latestMessage);
 
   if (selectionMatch && Object.keys(lastOptions).length > 0 && !selectionOption) {
@@ -351,8 +366,8 @@ const getSalesAssistantReply = async (conversation, {
       ? selectedProduct.unitPriceNaira === null ? " — price available on request / via agent" : ` (${formatNaira(selectedProduct.unitPriceNaira)})`
       : " — price available on request / via agent";
     return {
-      reply: `Got it — ${selectedProduct.name}${price}. Would you like to add it to your enquiry, check bundle or delivery options, or speak with a sales assistant?`,
-      handoff: null,
+      reply: `Got it — ${selectedProduct.name}${price}. How many are you looking for? You can reach a hot agent using the actions below.`,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -391,7 +406,12 @@ const getSalesAssistantReply = async (conversation, {
     if (!chatSettings.showPrices) {
       reply = reply.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
     }
-    return { reply, handoff: null, items: context, lastOptions: {} };
+    return {
+      reply,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      items: context,
+      lastOptions: {}
+    };
   }
 
   const selectionAlreadyContainsMatch = currentItems.some((item) =>
@@ -426,7 +446,28 @@ const getSalesAssistantReply = async (conversation, {
     if (!chatSettings.showPrices) {
       reply = reply.replace(/₦\s?[\d,]+(?:\.\d+)?/g, "Price available on request / via agent");
     }
-    return { reply, handoff: null, items: context, lastOptions: {} };
+    return {
+      reply,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      items: context,
+      lastOptions: {}
+    };
+  }
+
+  if (selectedItems.length && (isBundleRequest(latestMessage) || isDeliveryRequest(latestMessage))) {
+    const asksBundle = isBundleRequest(latestMessage);
+    const asksDelivery = isDeliveryRequest(latestMessage);
+    const reply = asksBundle && asksDelivery
+      ? "I can check both. Which area should we deliver to, and what other item would you like included in the bundle?"
+      : asksDelivery
+        ? "I can check delivery for this item. Which city or area should we deliver to?"
+        : "I can check a bundle with this item. What else would you like included?";
+    return {
+      reply,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
+      items: context,
+      lastOptions: {}
+    };
   }
 
   if (selectedItems.length > 1) {
@@ -435,8 +476,8 @@ const getSalesAssistantReply = async (conversation, {
       ? ""
       : `\nTotal: ${formatNaira(currentBundle.totalNaira)} (no bundle discount applied).`;
     return {
-      reply: `${lines}${total}\nWant to add anything else, or should I prepare a WhatsApp summary?`,
-      handoff: null,
+      reply: `${lines}${total}\nWould you like to adjust quantities or have the team arrange this bundle?`,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
       items: context,
       lastOptions: {}
     };
@@ -449,7 +490,7 @@ const getSalesAssistantReply = async (conversation, {
         reply: chatSettings.showPrices
           ? `${product.name} is in the catalog, but its price isn’t listed. I can ask the team to confirm it. Want me to prepare a WhatsApp message?`
           : `${product.name} — price available on request / via agent. Would you like me to connect you with the team?`,
-        handoff: null,
+        handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
         items: context,
         lastOptions: {}
       };
@@ -462,11 +503,13 @@ const getSalesAssistantReply = async (conversation, {
         : product.stock === 0 ? "It’s currently listed as out of stock." : "It’s currently listed as available."
       : "";
     const priceText = chatSettings.showPrices
-      ? `${formatNaira(product.unitPriceNaira)} each. ${product.quantity > 1 ? `${product.quantity} comes to ${total}. ` : ""}`
+      ? product.quantity > 1
+        ? `${product.quantity} × ${formatNaira(product.unitPriceNaira)} each = ${total}. `
+        : `${formatNaira(product.unitPriceNaira)} each. `
       : "Price available on request / via agent. ";
     return {
-      reply: `${product.name} — ${priceText}${stockNote ? `${stockNote} ` : ""}Would you like another quantity, bundle/delivery options, or a sales assistant?`,
-      handoff: null,
+      reply: `${product.name} — ${priceText}${stockNote ? `${stockNote} ` : ""}${product.quantity > 1 ? "Ready to order? The hot-agent actions are below." : "How many are you looking for? The hot-agent actions are below."}`,
+      handoff: buildHandoff(selectedItems, conversation, serviceInfo, chatSettings, loanRequest),
       items: context,
       lastOptions: {}
     };

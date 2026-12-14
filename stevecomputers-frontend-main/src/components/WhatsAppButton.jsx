@@ -16,7 +16,11 @@ const WhatsAppButton = () => {
   const initialProduct = params.get("salesChat") === "1" ? params.get("product") || "" : "";
   const isChatRequested = params.get("salesChat") === "1";
   const startsNewSession = params.get("newSession") === "1";
+  const initialAgent = params.get("agent") || "";
   const isChatOpen = chatOpen || isChatRequested;
+  const carryover = isChatRequested && startsNewSession
+    ? location.state?.salesChatCarryover || null
+    : null;
 
   useEffect(() => {
     if (isAdmin || shouldHide) return undefined;
@@ -42,8 +46,9 @@ const WhatsAppButton = () => {
       params.delete("salesChat");
       params.delete("product");
       params.delete("newSession");
+      params.delete("agent");
       const search = params.toString();
-      navigate(`${location.pathname}${search ? `?${search}` : ""}`, { replace: true });
+      navigate(`${location.pathname}${search ? `?${search}` : ""}`, { replace: true, state: null });
     }
   };
 
@@ -63,7 +68,15 @@ const WhatsAppButton = () => {
         </button>
       )}
 
-      <GuidedSalesChat key={`${location.search}-${chatSession}`} open={isChatOpen} initialProduct={initialProduct} newSession={startsNewSession} onClose={closeChat} />
+      <GuidedSalesChat
+        key={`${location.search}-${chatSession}`}
+        open={isChatOpen}
+        initialProduct={initialProduct}
+        initialAgent={initialAgent}
+        carryover={carryover}
+        newSession={startsNewSession}
+        onClose={closeChat}
+      />
     </>
   );
 };
